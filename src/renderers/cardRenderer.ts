@@ -18,6 +18,48 @@ import {
   ImagePathProcessor,
 } from "../utils/imagePathProcessor";
 
+/** 链接是不是图片（按扩展名判断） */
+function isImageLink(link: string): boolean {
+  return /\.(png|jpe?g|webp|gif|svg|bmp|avif)(\?.*)?$/i.test(link.trim());
+}
+
+/** 解析 markdown 表格的「| 键 | 值 |」两列行 */
+function parseInfoTable(content: string): Record<string, string> {
+  const rows: Record<string, string> = {};
+  for (const line of content.split(/\r?\n/)) {
+    const matched = line.match(/^\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|\s*$/);
+    if (!matched) continue;
+    const key = matched[1].trim();
+    const value = matched[2].trim();
+    if (!key || !value) continue;
+    if (/^-{3,}$/.test(key) || /^-{3,}$/.test(value)) continue;
+    if (!(key in rows)) rows[key] = value;
+  }
+  return rows;
+}
+
+/** 「## 支持版本」表 → "1.21.x, 1.20.1, ..."（去重，保持首次出现顺序） */
+function parseVersionTable(content: string): string {
+  const section = content.match(/^##\s*支持版本\s*$([\s\S]*?)(?=^##\s|$(?![\s\S]))/m);
+  if (!section) return "";
+
+  const versions: string[] = [];
+  for (const line of section[1].split(/\r?\n/)) {
+    const matched = line.match(/^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$/);
+    if (!matched) continue;
+    const loader = matched[1].trim();
+    if (/^-{3,}$/.test(loader) || loader === "加载器") continue;
+    matched[2]
+      .split(/[、,，]/)
+      .map((v) => v.trim())
+      .filter((v) => v.length > 0 && !/^-{3,}$/.test(v))
+      .forEach((v) => {
+        if (!versions.includes(v)) versions.push(v);
+      });
+  }
+  return versions.join(", ");
+}
+
 /** 模组来源 → 显示名 / 链接前缀 */
 const MOD_SOURCE_LABELS: Record<string, string> = {
   mcmod: "MC百科",
@@ -57,7 +99,7 @@ export class CardRendererImpl implements CardRenderer {
     }
 
     // `note:` —— 从另一篇笔记的 frontmatter 补字段，所有卡片类型通用
-    const filled = this.fillCardFromNote(card);
+    const filled = await this.fillCardFromNote(card);
 
     // 项目 / 模组卡片都是一套完全不同的布局，单独走
     if (filled.type === "project") {
@@ -297,9 +339,11 @@ export class CardRendererImpl implements CardRenderer {
     if (typeof requestUrl !== "function") return null;
     try {
       const headers: Record<string, string> = {};
-      // 豆瓣图床（doubanio.com）没有 Referer 就返回 418
+      // 豆瓣图床（doubanio.com）没有 Referer 就返回 418；mcmod 图床顺手也带上
       if (/doubanio\.com|douban\.com/i.test(url)) {
         headers["Referer"] = "https://book.douban.com/";
+      } else if (/mcmod\.cn/i.test(url)) {
+        headers["Referer"] = "https://www.mcmod.cn/";
       }
       const response = await requestUrl({ url, method: "GET", headers, throw: false });
       if (response.status !== 200 || !response.arrayBuffer) return null;
@@ -578,21 +622,23 @@ export class CardRendererImpl implements CardRenderer {
    * 和豆瓣插件笔记（doubanId / score / cover / genre / datePublished / country /
    * director / actor / time / desc）。代码块里显式写的字段优先。
    */
-  private fillCardFromNote(card: CardData): CardData {
+  private async fillCardFromNote(card: CardData): Promise<CardData> {
     if (!card.note) return card;
 
+    let file: unknown;
     let frontmatter: Record<string, unknown> | undefined;
+    let embeds: Array<{ link?: string } | undefined> = [];
     try {
-      const file = this.app.vault.getAbstractFileByPath(card.note);
+      file = this.app.vault.getAbstractFileByPath(card.note);
       if (file) {
-        frontmatter = this.app.metadataCache.getFileCache(file as any)?.frontmatter as
-          | Record<string, unknown>
-          | undefined;
+        const cache = this.app.metadataCache.getFileCache(file as any);
+        frontmatter = cache?.frontmatter as Record<string, unknown> | undefined;
+        embeds = cache?.embeds ?? [];
       }
     } catch (error) {
       console.warn(`CardViewer: 读取笔记 frontmatter 失败: ${card.note}`, error);
     }
-    if (!frontmatter) return card;
+    if (!frontmatter && !embeds.length) return card;
 
     const filled: CardData = { ...card };
     const store = filled as unknown as Record<string, unknown>;
@@ -622,59 +668,61 @@ export class CardRendererImpl implements CardRenderer {
       if (current === undefined || current === null) store[key] = value;
     };
 
+    const fm: Record<string, unknown> = frontmatter ?? {};
+
     // 没写 title 时解析器会给个「未命名」占位，这里当成空，让 frontmatter 补上
-    if ((!filled.title || filled.title === "未命名") && text(frontmatter.title)) {
-      filled.title = String(frontmatter.title);
+    if ((!filled.title || filled.title === "未命名") && text(fm.title)) {
+      filled.title = String(fm.title);
     }
 
     // 豆瓣 / 通用字段
-    const alias = Array.isArray(frontmatter.aliases)
-      ? frontmatter.aliases[0]
-      : frontmatter.aliases;
-    fillStr("titleEn", text(frontmatter.originalTitle) || text(alias));
+    const alias = Array.isArray(fm.aliases)
+      ? fm.aliases[0]
+      : fm.aliases;
+    fillStr("titleEn", text(fm.originalTitle) || text(alias));
     fillStr(
       "poster",
-      text(frontmatter.cover) || text(frontmatter.image) || text(frontmatter.Cover)
+      text(fm.cover) || text(fm.image) || text(fm.Cover)
     );
-    fillStr("release_date", text(frontmatter.datePublished) || text(frontmatter.publishyear));
-    fillStr("genres", text(frontmatter.genre) || text(frontmatter.genres));
-    fillStr("overview", flat(frontmatter.desc) || flat(frontmatter.overview));
-    fillStr("region", text(frontmatter.country));
-    fillStr("director", text(frontmatter.director));
-    fillStr("actor", text(frontmatter.actor));
-    fillStr("publisher", text(frontmatter.publisher));
-    fillStr("isbn", text(frontmatter.isbn));
-    fillStr("author", text(frontmatter.author));
-    fillStr("album", text(frontmatter.album));
-    fillNum("rating", num(frontmatter.score) ?? num(frontmatter.rating));
-    fillNum("runtime", num(frontmatter.time));
-    fillNum("pages", num(frontmatter.pages));
+    fillStr("release_date", text(fm.datePublished) || text(fm.publishyear));
+    fillStr("genres", text(fm.genre) || text(fm.genres));
+    fillStr("overview", flat(fm.desc) || flat(fm.overview));
+    fillStr("region", text(fm.country));
+    fillStr("director", text(fm.director));
+    fillStr("actor", text(fm.actor));
+    fillStr("publisher", text(fm.publisher));
+    fillStr("isbn", text(fm.isbn));
+    fillStr("author", text(fm.author));
+    fillStr("album", text(fm.album));
+    fillNum("rating", num(fm.score) ?? num(fm.rating));
+    fillNum("runtime", num(fm.time));
+    fillNum("pages", num(fm.pages));
 
     // mcmod-wiki 笔记字段
-    fillStr("platform", text(frontmatter["平台"]));
-    fillStr("loader", text(frontmatter["运作方式"]));
-    fillStr("status", text(frontmatter["状态"]));
-    fillStr("categories", text(frontmatter["类型"]));
-    fillStr("tags", text(frontmatter["标签"]));
+    fillStr("platform", text(fm["平台"]));
+    fillStr("loader", text(fm["运作方式"]));
+    fillStr("status", text(fm["状态"]));
+    fillStr("categories", text(fm["类型"]));
+    fillStr("tags", text(fm["标签"]));
 
     fillStr(
       "external_url",
-      text(frontmatter.url) ||
-        text(frontmatter.douban_url) ||
-        text(frontmatter.mcmod) ||
-        text(frontmatter.modrinth)
+      text(fm.url) ||
+        text(fm.douban_url) ||
+        text(fm.mcmod) ||
+        text(fm.modrinth)
     );
 
     if (!filled.source) {
-      const label = (text(frontmatter["来源"]) || "").toLowerCase();
+      const label = (text(fm["来源"]) || "").toLowerCase();
       if (label.includes("modrinth")) filled.source = "modrinth";
       else if (label.includes("curse")) filled.source = "curseforge";
-      else if (frontmatter.mcmod || label.includes("百科")) filled.source = "mcmod";
-      else if (frontmatter.modrinth) filled.source = "modrinth";
+      else if (fm.mcmod || label.includes("百科")) filled.source = "mcmod";
+      else if (fm.modrinth) filled.source = "modrinth";
     }
 
     if (!filled.id) {
-      const doubanId = text(frontmatter.doubanId);
+      const doubanId = text(fm.doubanId);
       if (doubanId) {
         filled.id = doubanId;
       } else if (filled.external_url) {
@@ -682,6 +730,35 @@ export class CardRendererImpl implements CardRenderer {
           /(?:class|mod|modpacks?|plugin|subject)\/([^/?#]+)/
         );
         if (matched) filled.id = matched[1].replace(/\.html?$/i, "");
+      }
+    }
+
+    // 封面：mcmod-wiki 的封面在正文里（![cover](...)），frontmatter 里没有
+    if (!filled.poster) {
+      const cover = embeds
+        .map((embed) => embed?.link)
+        .find((link): link is string => typeof link === "string" && isImageLink(link));
+      if (cover) filled.poster = cover;
+    }
+
+    // 正文表格：mcmod-wiki 把 作者 / 分类 / 运行环境 / 支持版本 写在「基本信息」「支持版本」表里
+    if (file && typeof this.app.vault.cachedRead === "function") {
+      try {
+        const content = await this.app.vault.cachedRead(file as any);
+        if (content) {
+          const info = parseInfoTable(content);
+          const tableCategories = text(info["分类"]);
+          if (tableCategories) filled.categories = tableCategories;
+          fillStr("author", text(info["作者"]));
+          fillStr("env", text(info["运行环境"]));
+          fillStr("platform", text(info["支持平台"]) || text(info["平台"]));
+          fillStr("loader", text(info["运作方式"]));
+          fillStr("status", text(info["状态"]));
+          fillStr("tags", text(info["标签"]));
+          fillStr("versions", parseVersionTable(content) || undefined);
+        }
+      } catch (error) {
+        console.warn(`CardViewer: 读取笔记正文失败: ${card.note}`, error);
       }
     }
 
@@ -767,7 +844,7 @@ export class CardRendererImpl implements CardRenderer {
     };
 
     addRow("分类", card.categories, "categories");
-    addRow("作者", card.author, "author");
+    addRow("作者", this.limitList(card.author, 4), "author");
     addRow("开源", card.openSource, "open_source");
     addRow("下载量", card.downloads, "downloads");
     addRow("许可", card.license, "license");

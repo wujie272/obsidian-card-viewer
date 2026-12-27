@@ -182,6 +182,8 @@ https://github.com/user-attachments/assets/b0057692-e6a8-45b2-b3e4-3d030ce709dd
 
 插件设置页面的「卡片字段显示」可以为每种卡片类型（电影 / 剧集 / 书籍 / 音乐）分别勾选要显示的字段，取消勾选的字段不会被渲染（不占行、不留空白）。改动后点击设置页底部的「重启插件」按钮（或重新打开笔记）即可生效。旧版本保存的配置里没有这一项时，所有字段默认显示。
 
+> **`note:` 还会读正文**：mcmod-wiki 把封面写在正文 `![cover](...)`、作者/分类/运行环境写在「基本信息」表、「支持版本」表里，这些也会被读出来补进卡片（frontmatter 里有的字段优先；`分类` 表比 frontmatter 的 `类型` 更具体，会覆盖它）。
+
 > **`note:` 是通用字段**：任何卡片类型都可以写 `note: 某篇笔记.md`，卡片会去读那篇笔记的 frontmatter 补字段（豆瓣插件的 `doubanId` / `score` / `cover` / `genre` / `datePublished` / `country` / `director` / `actor` / `time` / `desc` / `url`，以及 mcmod-wiki 的 `来源` / `mcmod` / `modrinth` / `平台` / `运作方式` / `状态` / `标签`）。代码块里显式写的字段优先。
 
 > **外链封面**：`poster` / `cover` 写 `https://…` 时，插件会用 `requestUrl` 先把图抓下来（豆瓣图床 `doubanio.com` 会自动带上 `Referer: https://book.douban.com/`，否则返回 418），转成 data URL 再塞给 `<img>`，抓不到就保留原链接并在失败占位里给一个「打开原图」。同一个 URL 只抓一次（插件内有缓存）。
