@@ -69,6 +69,12 @@ class FakeEl {
     this.classes.push(cls);
   }
   addEventListener() {}
+  getAttribute(name) {
+    return this.attrs[name] === undefined ? null : this.attrs[name];
+  }
+  setAttribute(name, value) {
+    this.attrs[name] = String(value);
+  }
   querySelector(selector) {
     const cls = selector.replace(/^\./, "");
     for (const child of this.children) {

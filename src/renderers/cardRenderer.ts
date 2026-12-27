@@ -75,8 +75,8 @@ const MOD_SOURCE_BASE: Record<string, string> = {
 
 export class CardRendererImpl implements CardRenderer {
   private imagePathProcessor: ImagePathProcessor;
-  /** 外链封面 → data URL 的缓存（失败记 null，避免每次渲染都重试） */
-  private externalPosterCache = new Map<string, string | null>();
+  /** 外链封面 → data URL 的缓存（失败也缓存，并记住原因，避免每次渲染都重试） */
+  private externalPosterCache = new Map<string, { dataUrl: string | null; reason?: string }>();
 
   constructor(private app: App, private getSettings: () => CardViewerSettings) {
     this.imagePathProcessor = createImagePathProcessor(app, getSettings);
@@ -320,23 +320,27 @@ export class CardRendererImpl implements CardRenderer {
   private async resolvePosterSrc(
     poster: string,
     sourcePath: string
-  ): Promise<{ src: string; external?: string }> {
+  ): Promise<{ src: string; external?: string; reason?: string }> {
     const src = this.imagePathProcessor.processImagePath(poster, sourcePath);
     const isExternal = /^https?:\/\//i.test(poster);
     if (!isExternal) return { src };
 
-    if (this.externalPosterCache.has(poster)) {
-      const cached = this.externalPosterCache.get(poster);
-      return cached ? { src: cached, external: poster } : { src, external: poster };
+    let cached = this.externalPosterCache.get(poster);
+    if (!cached) {
+      cached = await this.fetchExternalImage(poster);
+      this.externalPosterCache.set(poster, cached);
     }
-
-    const dataUrl = await this.fetchExternalImage(poster);
-    this.externalPosterCache.set(poster, dataUrl);
-    return dataUrl ? { src: dataUrl, external: poster } : { src, external: poster };
+    return cached.dataUrl
+      ? { src: cached.dataUrl, external: poster }
+      : { src, external: poster, reason: cached.reason };
   }
 
-  private async fetchExternalImage(url: string): Promise<string | null> {
-    if (typeof requestUrl !== "function") return null;
+  private async fetchExternalImage(
+    url: string
+  ): Promise<{ dataUrl: string | null; reason?: string }> {
+    if (typeof requestUrl !== "function") {
+      return { dataUrl: null, reason: "requestUrl 不可用" };
+    }
     try {
       const headers: Record<string, string> = {};
       // 豆瓣图床（doubanio.com）没有 Referer 就返回 418；mcmod 图床顺手也带上
@@ -346,19 +350,33 @@ export class CardRendererImpl implements CardRenderer {
         headers["Referer"] = "https://www.mcmod.cn/";
       }
       const response = await requestUrl({ url, method: "GET", headers, throw: false });
-      if (response.status !== 200 || !response.arrayBuffer) return null;
+      if (response.status !== 200) {
+        return { dataUrl: null, reason: `HTTP ${response.status}` };
+      }
 
-      const bytes = new Uint8Array(response.arrayBuffer);
+      const buffer = response.arrayBuffer;
+      if (!buffer || buffer.byteLength === 0) {
+        return { dataUrl: null, reason: "响应内容为空" };
+      }
+
+      const contentType = String(response.headers?.["content-type"] || "image/jpeg")
+        .split(";")[0]
+        .trim();
+      // 拿回一坨 HTML 时别硬塞成 data:image
+      if (!/^image\//i.test(contentType)) {
+        return { dataUrl: null, reason: `返回的不是图片（${contentType}）` };
+      }
+
+      const bytes = new Uint8Array(buffer);
       let binary = "";
-      const chunk = 0x8000;
+      const chunk = 0x4000;
       for (let i = 0; i < bytes.length; i += chunk) {
         binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
       }
-      const contentType = response.headers?.["content-type"] || "image/jpeg";
-      return `data:${contentType};base64,${btoa(binary)}`;
+      return { dataUrl: `data:${contentType};base64,${btoa(binary)}` };
     } catch (error) {
       console.warn(`CardViewer: 外链图片获取失败: ${url}`, error);
-      return null;
+      return { dataUrl: null, reason: (error as Error)?.message || "请求异常" };
     }
   }
 
@@ -368,7 +386,7 @@ export class CardRendererImpl implements CardRenderer {
     sourcePath: string
   ): Promise<void> {
     if (card.poster) {
-      const { src: imageSrc, external } = await this.resolvePosterSrc(
+      const { src: imageSrc, external, reason } = await this.resolvePosterSrc(
         card.poster,
         sourcePath
       );
@@ -386,8 +404,14 @@ export class CardRendererImpl implements CardRenderer {
         },
       });
 
-      // 图片加载处理
+      // 图片加载处理：data URL 解不出来时，先退回原始外链再试一次
+      let retriedOriginal = false;
       posterEl.onerror = () => {
+        if (external && posterEl.getAttribute("src") !== external && !retriedOriginal) {
+          retriedOriginal = true;
+          posterEl.setAttribute("src", external);
+          return;
+        }
         posterEl.addClass("hidden");
         const errorEl = posterContainer.createEl("div", {
           cls: "card-viewer-poster-error",
@@ -400,6 +424,12 @@ export class CardRendererImpl implements CardRenderer {
           text: "图片加载失败",
           cls: "card-viewer-error-text",
         });
+        if (reason) {
+          errorEl.createEl("div", {
+            text: reason,
+            cls: "card-viewer-error-reason",
+          });
+        }
         if (external) {
           errorEl.createEl("a", {
             text: "打开原图",
@@ -876,17 +906,32 @@ export class CardRendererImpl implements CardRenderer {
     sourcePath: string
   ): Promise<void> {
     if (card.poster) {
-      const { src } = await this.resolvePosterSrc(card.poster, sourcePath);
+      const { src, external, reason } = await this.resolvePosterSrc(
+        card.poster,
+        sourcePath
+      );
       const img = container.createEl("img", {
         cls: "cv-mod-cover-img",
         attr: { src, alt: card.title || "" },
       });
+      let retriedOriginal = false;
       img.onerror = () => {
+        if (external && img.getAttribute("src") !== external && !retriedOriginal) {
+          retriedOriginal = true;
+          img.setAttribute("src", external);
+          return;
+        }
         img.addClass("is-hidden");
         container.createEl("span", {
           cls: "cv-mod-cover-text",
           text: (Array.from(card.title || "?")[0] || "?").toUpperCase(),
         });
+        if (reason) {
+          container.createEl("div", {
+            cls: "cv-mod-cover-reason",
+            text: reason,
+          });
+        }
       };
       return;
     }
