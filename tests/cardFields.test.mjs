@@ -19,6 +19,11 @@ const buildResult = await build({
         builder.onLoad({ filter: /.*/, namespace: "obsidian-mock" }, () => ({
           loader: "js",
           contents: `
+            export function requestUrl(param) {
+              globalThis.__lastRequest = param;
+              const impl = globalThis.__requestUrlImpl;
+              return impl ? impl(param) : Promise.resolve({ status: 404, headers: {}, arrayBuffer: new ArrayBuffer(0) });
+            }
             export function setIcon() {}
             export const Keymap = { isModEvent: () => false };
             export class TFile {

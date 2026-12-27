@@ -1,4 +1,10 @@
-import { App, MarkdownPostProcessorContext, setIcon, Keymap } from "obsidian";
+import {
+  App,
+  MarkdownPostProcessorContext,
+  requestUrl,
+  setIcon,
+  Keymap,
+} from "obsidian";
 import {
   CardData,
   CardFieldKey,
@@ -27,6 +33,8 @@ const MOD_SOURCE_BASE: Record<string, string> = {
 
 export class CardRendererImpl implements CardRenderer {
   private imagePathProcessor: ImagePathProcessor;
+  /** 外链封面 → data URL 的缓存（失败记 null，避免每次渲染都重试） */
+  private externalPosterCache = new Map<string, string | null>();
 
   constructor(private app: App, private getSettings: () => CardViewerSettings) {
     this.imagePathProcessor = createImagePathProcessor(app, getSettings);
@@ -53,11 +61,11 @@ export class CardRendererImpl implements CardRenderer {
 
     // 项目 / 模组卡片都是一套完全不同的布局，单独走
     if (filled.type === "project") {
-      this.renderProjectCard(el, filled, ctx.sourcePath);
+      await this.renderProjectCard(el, filled, ctx.sourcePath);
       return;
     }
     if (filled.type === "mod") {
-      this.renderModCard(el, filled, ctx.sourcePath);
+      await this.renderModCard(el, filled, ctx.sourcePath);
       return;
     }
 
@@ -83,7 +91,7 @@ export class CardRendererImpl implements CardRenderer {
     this.renderDetails(infoSection, filled);
 
     // 渲染海报
-    this.renderPoster(posterSection, filled, ctx.sourcePath);
+    await this.renderPoster(posterSection, filled, ctx.sourcePath);
 
     // 渲染其他信息
     this.renderAdditionalInfo(infoSection, filled);
@@ -262,9 +270,64 @@ export class CardRendererImpl implements CardRenderer {
     return `${items.slice(0, limit).join("、")} 等 ${items.length} 人`;
   }
 
-  private renderPoster(posterSection: HTMLElement, card: CardData, sourcePath: string): void {
+  /**
+   * 外链图片（http/https）直接交给 <img src> 往往加载不出来：
+   * 豆瓣图床不认没有 Referer 的请求（返回 418），所以这里用 requestUrl
+   * 带上 Referer 抓下来，转成 data URL 再塞给 <img>。
+   */
+  private async resolvePosterSrc(
+    poster: string,
+    sourcePath: string
+  ): Promise<{ src: string; external?: string }> {
+    const src = this.imagePathProcessor.processImagePath(poster, sourcePath);
+    const isExternal = /^https?:\/\//i.test(poster);
+    if (!isExternal) return { src };
+
+    if (this.externalPosterCache.has(poster)) {
+      const cached = this.externalPosterCache.get(poster);
+      return cached ? { src: cached, external: poster } : { src, external: poster };
+    }
+
+    const dataUrl = await this.fetchExternalImage(poster);
+    this.externalPosterCache.set(poster, dataUrl);
+    return dataUrl ? { src: dataUrl, external: poster } : { src, external: poster };
+  }
+
+  private async fetchExternalImage(url: string): Promise<string | null> {
+    if (typeof requestUrl !== "function") return null;
+    try {
+      const headers: Record<string, string> = {};
+      // 豆瓣图床（doubanio.com）没有 Referer 就返回 418
+      if (/doubanio\.com|douban\.com/i.test(url)) {
+        headers["Referer"] = "https://book.douban.com/";
+      }
+      const response = await requestUrl({ url, method: "GET", headers, throw: false });
+      if (response.status !== 200 || !response.arrayBuffer) return null;
+
+      const bytes = new Uint8Array(response.arrayBuffer);
+      let binary = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      const contentType = response.headers?.["content-type"] || "image/jpeg";
+      return `data:${contentType};base64,${btoa(binary)}`;
+    } catch (error) {
+      console.warn(`CardViewer: 外链图片获取失败: ${url}`, error);
+      return null;
+    }
+  }
+
+  private async renderPoster(
+    posterSection: HTMLElement,
+    card: CardData,
+    sourcePath: string
+  ): Promise<void> {
     if (card.poster) {
-      const imageSrc = this.imagePathProcessor.processImagePath(card.poster, sourcePath);
+      const { src: imageSrc, external } = await this.resolvePosterSrc(
+        card.poster,
+        sourcePath
+      );
       const settings = this.getSettings();
       const altText = settings.posterAltMode === "empty" ? "" : (card.title || "海报图片");
 
@@ -293,6 +356,13 @@ export class CardRendererImpl implements CardRenderer {
           text: "图片加载失败",
           cls: "card-viewer-error-text",
         });
+        if (external) {
+          errorEl.createEl("a", {
+            text: "打开原图",
+            cls: "card-viewer-error-link",
+            attr: { href: external, target: "_blank", rel: "noopener noreferrer" },
+          });
+        }
       };
 
       posterEl.onload = () => {
@@ -332,7 +402,7 @@ export class CardRendererImpl implements CardRenderer {
 
   /* ---------------------------- project 卡片 ---------------------------- */
 
-  private renderProjectCard(el: HTMLElement, card: CardData, sourcePath: string): void {
+  private async renderProjectCard(el: HTMLElement, card: CardData, sourcePath: string): Promise<void> {
     const root = el.createEl("div", { cls: "card-viewer-card cv-proj" });
     const url = this.getProjectUrl(card);
 
@@ -349,7 +419,7 @@ export class CardRendererImpl implements CardRenderer {
 
     // 头部：图标 + 标题/副标题 + 许可证徽章
     const head = root.createEl("div", { cls: "cv-proj-head" });
-    this.renderProjectIcon(
+    await this.renderProjectIcon(
       head.createEl("div", { cls: "cv-proj-logo" }),
       card,
       sourcePath
@@ -473,11 +543,11 @@ export class CardRendererImpl implements CardRenderer {
       .filter((item) => item.length > 0);
   }
 
-  private renderProjectIcon(
+  private async renderProjectIcon(
     container: HTMLElement,
     card: CardData,
     sourcePath: string
-  ): void {
+  ): Promise<void> {
     const icon = (card.icon || "").trim();
     const looksLikeImage =
       /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(icon) ||
@@ -485,7 +555,7 @@ export class CardRendererImpl implements CardRenderer {
     const fallback = (Array.from((card.title || "?").trim())[0] || "?").toUpperCase();
 
     if (icon && looksLikeImage) {
-      const src = this.imagePathProcessor.processImagePath(icon, sourcePath);
+      const { src } = await this.resolvePosterSrc(icon, sourcePath);
       const img = container.createEl("img", {
         cls: "cv-proj-logo-img",
         attr: { src, alt: "" },
@@ -631,7 +701,7 @@ export class CardRendererImpl implements CardRenderer {
     return card.url;
   }
 
-  private renderModCard(el: HTMLElement, card: CardData, sourcePath: string): void {
+  private async renderModCard(el: HTMLElement, card: CardData, sourcePath: string): Promise<void> {
     const root = el.createEl("div", { cls: "card-viewer-card cv-mod" });
     const url = this.getModUrl(card);
     const sourceLabel = card.source ? MOD_SOURCE_LABELS[card.source] || card.source : undefined;
@@ -648,7 +718,7 @@ export class CardRendererImpl implements CardRenderer {
 
     // 顶部：封面 + 名称 / 英文名 / 胶囊
     const top = root.createEl("div", { cls: "cv-mod-top" });
-    this.renderModCover(top.createEl("div", { cls: "cv-mod-cover" }), card, sourcePath);
+    await this.renderModCover(top.createEl("div", { cls: "cv-mod-cover" }), card, sourcePath);
 
     const head = top.createEl("div", { cls: "cv-mod-head" });
     head.createEl("div", { cls: "cv-mod-title", text: card.title });
@@ -723,9 +793,13 @@ export class CardRendererImpl implements CardRenderer {
     }
   }
 
-  private renderModCover(container: HTMLElement, card: CardData, sourcePath: string): void {
+  private async renderModCover(
+    container: HTMLElement,
+    card: CardData,
+    sourcePath: string
+  ): Promise<void> {
     if (card.poster) {
-      const src = this.imagePathProcessor.processImagePath(card.poster, sourcePath);
+      const { src } = await this.resolvePosterSrc(card.poster, sourcePath);
       const img = container.createEl("img", {
         cls: "cv-mod-cover-img",
         attr: { src, alt: card.title || "" },

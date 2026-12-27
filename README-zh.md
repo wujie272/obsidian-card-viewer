@@ -184,6 +184,8 @@ https://github.com/user-attachments/assets/b0057692-e6a8-45b2-b3e4-3d030ce709dd
 
 > **`note:` 是通用字段**：任何卡片类型都可以写 `note: 某篇笔记.md`，卡片会去读那篇笔记的 frontmatter 补字段（豆瓣插件的 `doubanId` / `score` / `cover` / `genre` / `datePublished` / `country` / `director` / `actor` / `time` / `desc` / `url`，以及 mcmod-wiki 的 `来源` / `mcmod` / `modrinth` / `平台` / `运作方式` / `状态` / `标签`）。代码块里显式写的字段优先。
 
+> **外链封面**：`poster` / `cover` 写 `https://…` 时，插件会用 `requestUrl` 先把图抓下来（豆瓣图床 `doubanio.com` 会自动带上 `Referer: https://book.douban.com/`，否则返回 418），转成 data URL 再塞给 `<img>`，抓不到就保留原链接并在失败占位里给一个「打开原图」。同一个 URL 只抓一次（插件内有缓存）。
+
 ### 电影特有字段
 
 - `runtime`: 时长（分钟，也可带单位如"122分钟"）

@@ -185,6 +185,8 @@ In the plugin settings, the **Card field visibility** section lets you pick whic
 
 > **`note:` works for every card type**: write `note: some-note.md` and the card fills missing fields from that note's frontmatter (douban plugin's `doubanId` / `score` / `cover` / `genre` / `datePublished` / `country` / `director` / `actor` / `time` / `desc` / `url`, and mcmod-wiki's `来源` / `mcmod` / `modrinth` / `平台` / `运作方式` / `状态` / `标签`). Fields written in the code block take precedence.
 
+> **External covers**: when `poster` / `cover` is an `https://…` URL, the plugin downloads it with `requestUrl` first (douban's `doubanio.com` gets a `Referer: https://book.douban.com/` header, otherwise it answers 418), inlines it as a data URL and only then sets `<img src>`. If the download fails the original URL is kept and the failure placeholder offers an "打开原图" link. Each URL is fetched once per session (in-memory cache).
+
 ### Movie-Specific Fields
 
 - `runtime`: Duration (in minutes, can include unit like "122 minutes")

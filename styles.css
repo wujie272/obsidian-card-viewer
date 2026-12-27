@@ -1110,3 +1110,10 @@
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
+
+.card-viewer-error-link {
+  margin-top: 6px;
+  font-size: 0.78em;
+  color: var(--text-accent);
+  text-decoration: underline;
+}
