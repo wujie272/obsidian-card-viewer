@@ -259,6 +259,23 @@ install: BRAT → Add Beta plugin → wujie272/obsidian-mcmod-wiki
 - 在编辑模式下显示源代码
 - 支持完整的 HTML 语法和 CSS 样式
 
+## 命令
+
+命令面板（`Ctrl/Cmd + P`）里新增了两个命令，配合 mcmod-wiki 的笔记用：
+
+| 命令 | 作用 |
+| --- | --- |
+| `从当前笔记生成卡片` | 读当前笔记的路径，在光标处插入 ```` ```card-mod ```` 块，里面只有一行 `note: <本笔记路径>`，其余字段由笔记 frontmatter 自动补；笔记里没有 `mcmod` / `modrinth` 字段时会弹提示 |
+| `从剪贴板链接生成卡片` | 读取剪贴板里的 MC百科 / Modrinth / CurseForge 条目链接，解析出 `source` + `id` + 链接并插入卡片块；剪贴板读不到或不是可识别的链接时，会弹一个输入框让你手动粘贴 |
+
+链接识别规则：
+
+- `mcmod.cn/class/2021.html`、`/item/12345.html`、`/modpack/66.html` → `source: mcmod`
+- `modrinth.com/mod/sodium-extra`（也支持 `modpack` / `plugin` / `resourcepack` / `shader` / `datapack`）→ `source: modrinth`
+- `curseforge.com/minecraft/mc-mods/jei`（也支持 `modpacks` / `texture-packs` / `worlds` / `bukkit-plugins`）→ `source: curseforge`
+
+链接后面的 `?query` / `#hash` 会被忽略；modrinth 和 curseforge 会按 slug 猜一个标题（`sodium-extra` → `Sodium Extra`），mcmod 猜不出来就不写 `title` 行。
+
 ## 卡片布局说明
 
 - **评分显示**：所有评分都显示为一位小数（如 8.0、7.7、9.3）

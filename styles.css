@@ -1083,3 +1083,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== 命令面板：粘贴链接弹窗 ===== */
+.card-viewer-link-input {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 1em;
+}

@@ -1,6 +1,7 @@
 import {
   Plugin,
   App,
+  Notice,
   PluginManifest,
   MarkdownPostProcessorContext,
 } from "obsidian";
@@ -18,6 +19,12 @@ import { createCardRenderer } from "./renderers/cardRenderer";
 import { createImgsRenderer } from "./renderers/imgsRenderer";
 import { createHtmlRenderer, HtmlRenderer } from "./renderers/htmlRenderer";
 import { CardViewerSettingTab } from "./settings";
+import { LinkInputModal } from "./modals/LinkInputModal";
+import {
+  buildModCardBlock,
+  buildNoteCardBlock,
+  parseCardLink,
+} from "./utils/cardLink";
 
 /**
  * Obsidian Card Viewer Plugin
@@ -54,7 +61,10 @@ export default class CardViewerPlugin extends Plugin {
       // 3. 设置用户界面
       this.setupUserInterface();
 
-      // 4. 注册所有处理器
+      // 4. 注册命令面板命令
+      this.registerCommands();
+
+      // 5. 注册所有处理器
       await this.registerAllProcessors();
     } catch (error) {
       this.errorHandler(error as Error, "onload");
@@ -76,6 +86,69 @@ export default class CardViewerPlugin extends Plugin {
     this.cardRenderer = createCardRenderer(this.app, () => this.settings);
     this.imgsRenderer = createImgsRenderer(this.app, () => this.settings);
     this.htmlRenderer = createHtmlRenderer(this.app, () => this.settings);
+  }
+
+  /**
+   * 注册命令面板命令
+   */
+  private registerCommands(): void {
+    // 1) 从当前笔记生成 mod 卡片（只写 note: 一行，其余从 frontmatter 读）
+    this.addCommand({
+      id: "insert-mod-card-from-note",
+      name: "从当前笔记生成卡片",
+      editorCallback: (editor, ctx) => {
+        const file = ctx.file;
+        if (!file) {
+          new Notice("Card Viewer：请在打开的笔记里使用这个命令");
+          return;
+        }
+
+        editor.replaceSelection(`${buildNoteCardBlock(file.path)}\n`);
+
+        const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+        const hasLink = frontmatter && (frontmatter.mcmod || frontmatter.modrinth);
+        new Notice(
+          hasLink
+            ? "Card Viewer：已插入卡片"
+            : "Card Viewer：已插入卡片（笔记里没有 mcmod / modrinth 字段，信息可能不全）"
+        );
+      },
+    });
+
+    // 2) 从剪贴板链接生成 mod 卡片
+    this.addCommand({
+      id: "insert-mod-card-from-clipboard",
+      name: "从剪贴板链接生成卡片",
+      editorCallback: async (editor) => {
+        let text = "";
+        try {
+          text = await navigator.clipboard.readText();
+        } catch (error) {
+          // 剪贴板读不到（权限 / 不支持）→ 走弹窗
+          text = "";
+        }
+
+        const info = parseCardLink(text);
+        if (info) {
+          editor.replaceSelection(`${buildModCardBlock(info)}\n`);
+          new Notice(`Card Viewer：已插入 ${info.source} 卡片（${info.id}）`);
+          return;
+        }
+
+        // 剪贴板里不是可识别的链接，或者根本读不到
+        new LinkInputModal(this.app, (value) => {
+          const manual = parseCardLink(value);
+          if (!manual) {
+            new Notice(
+              "Card Viewer：没认出这个链接，支持 MC百科 / Modrinth / CurseForge 的条目链接"
+            );
+            return;
+          }
+          editor.replaceSelection(`${buildModCardBlock(manual)}\n`);
+          new Notice(`Card Viewer：已插入 ${manual.source} 卡片（${manual.id}）`);
+        }).open();
+      },
+    });
   }
 
   /**
