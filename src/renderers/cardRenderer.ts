@@ -252,15 +252,15 @@ export class CardRendererImpl implements CardRenderer {
 
     // 添加发行日期到详细信息中
     if (this.isFieldVisible(card, "release_date")) {
-      this.addDetail(detailsEl, "日期", card.release_date);
+      this.addDetail(detailsEl, this.fieldLabel(card, "release_date", "日期"), card.release_date);
     }
 
     if (card.type === "music") {
       if (this.isFieldVisible(card, "author")) {
-        this.addDetail(detailsEl, "作者", card.author);
+        this.addDetail(detailsEl, this.fieldLabel(card, "author", "作者"), card.author);
       }
       if (this.isFieldVisible(card, "album")) {
-        this.addDetail(detailsEl, "专辑", card.album);
+        this.addDetail(detailsEl, this.fieldLabel(card, "album", "专辑"), card.album);
       }
       // 将秒钟转换为分钟:秒钟格式
       if (card.duration && this.isFieldVisible(card, "duration")) {
@@ -268,34 +268,34 @@ export class CardRendererImpl implements CardRenderer {
         const seconds = card.duration % 60;
         this.addDetail(
           detailsEl,
-          "时长",
+          this.fieldLabel(card, "duration", "时长"),
           `${minutes}:${seconds.toString().padStart(2, "0")}`
         );
       }
     } else if (card.type === "book") {
       if (this.isFieldVisible(card, "author")) {
-        this.addDetail(detailsEl, "作者", card.author);
+        this.addDetail(detailsEl, this.fieldLabel(card, "author", "作者"), card.author);
       }
       if (card.pages && this.isFieldVisible(card, "pages")) {
-        this.addDetail(detailsEl, "页数", `${card.pages}页`);
+        this.addDetail(detailsEl, this.fieldLabel(card, "pages", "页数"), `${card.pages}页`);
       }
       if (this.isFieldVisible(card, "publisher")) {
-        this.addDetail(detailsEl, "出版社", card.publisher);
+        this.addDetail(detailsEl, this.fieldLabel(card, "publisher", "出版社"), card.publisher);
       }
       if (this.isFieldVisible(card, "isbn")) {
-        this.addDetail(detailsEl, "ISBN", card.isbn);
+        this.addDetail(detailsEl, this.fieldLabel(card, "isbn", "ISBN"), card.isbn);
       }
     } else {
       if (this.isFieldVisible(card, "region")) {
-        this.addDetail(detailsEl, "地区", card.region);
+        this.addDetail(detailsEl, this.fieldLabel(card, "region", "地区"), card.region);
       }
       if (card.runtime && this.isFieldVisible(card, "runtime"))
-        this.addDetail(detailsEl, "时长", `${card.runtime}分钟`);
+        this.addDetail(detailsEl, this.fieldLabel(card, "runtime", "时长"), `${card.runtime}分钟`);
       if (this.isFieldVisible(card, "director")) {
-        this.addDetail(detailsEl, "导演", this.limitList(card.director, 3));
+        this.addDetail(detailsEl, this.fieldLabel(card, "director", "导演"), this.limitList(card.director, 3));
       }
       if (this.isFieldVisible(card, "actor")) {
-        this.addDetail(detailsEl, "主演", this.limitList(card.actor, 6));
+        this.addDetail(detailsEl, this.fieldLabel(card, "actor", "主演"), this.limitList(card.actor, 6));
       }
     }
   }
@@ -459,8 +459,15 @@ export class CardRendererImpl implements CardRenderer {
 
     // 其他详细信息
     if (this.isFieldVisible(card, "genres")) {
-      this.addDetail(detailsEl, "类型", card.genres, "genres");
+      this.addDetail(detailsEl, this.fieldLabel(card, "genres", "类型"), card.genres, "genres");
     }
+
+    // 设置里自建的额外字段
+    this.getExtraRows(card).forEach(({ label, value }) => {
+      const row = detailsEl.createEl("div", { cls: "card-viewer-detail" });
+      row.createEl("span", { text: `${label}: `, cls: "card-viewer-label" });
+      row.createSpan({ text: value, cls: "card-viewer-value" });
+    });
 
     // 简介（不显示标题）
     if (card.overview && this.isFieldVisible(card, "overview")) {
@@ -586,6 +593,16 @@ export class CardRendererImpl implements CardRenderer {
 
     if (card.install && this.isFieldVisible(card, "install")) {
       root.createEl("code", { cls: "cv-proj-code", text: card.install });
+    }
+
+    const extraRows = this.getExtraRows(card);
+    if (extraRows.length) {
+      const box = root.createEl("div", { cls: "cv-proj-extra" });
+      extraRows.forEach(({ label, value }) => {
+        const row = box.createEl("div", { cls: "cv-proj-extra-row" });
+        row.createEl("span", { cls: "cv-proj-extra-k", text: label });
+        row.createEl("span", { cls: "cv-proj-extra-v", text: value });
+      });
     }
   }
 
@@ -763,6 +780,19 @@ export class CardRendererImpl implements CardRenderer {
       }
     }
 
+    // 自定义字段：代码块里没写，就去 frontmatter 找同名键
+    const extraDefs = this.getSettings().extraFields?.[card.type as CardType] ?? [];
+    if (extraDefs.length) {
+      const extra = { ...(filled.extra ?? {}) };
+      extraDefs.forEach((def) => {
+        const key = (def?.key || "").trim();
+        if (!key || extra[key]) return;
+        const value = flat(fm[key]);
+        if (value) extra[key] = value;
+      });
+      filled.extra = extra;
+    }
+
     // 封面：mcmod-wiki 的封面在正文里（![cover](...)），frontmatter 里没有
     if (!filled.poster) {
       const cover = embeds
@@ -873,13 +903,14 @@ export class CardRendererImpl implements CardRenderer {
       row.createEl("span", { cls: "cv-mod-v", text: value });
     };
 
-    addRow("分类", card.categories, "categories");
-    addRow("作者", this.limitList(card.author, 4), "author");
-    addRow("开源", card.openSource, "open_source");
-    addRow("下载量", card.downloads, "downloads");
-    addRow("许可", card.license, "license");
-    addRow("标签", card.tags, "tags");
-    addRow("更新", card.updated, "updated");
+    addRow(this.fieldLabel(card, "categories", "分类"), card.categories, "categories");
+    addRow(this.fieldLabel(card, "author", "作者"), this.limitList(card.author, 4), "author");
+    addRow(this.fieldLabel(card, "open_source", "开源"), card.openSource, "open_source");
+    addRow(this.fieldLabel(card, "downloads", "下载量"), card.downloads, "downloads");
+    addRow(this.fieldLabel(card, "license", "许可"), card.license, "license");
+    addRow(this.fieldLabel(card, "tags", "标签"), card.tags, "tags");
+    addRow(this.fieldLabel(card, "updated", "更新"), card.updated, "updated");
+    this.getExtraRows(card).forEach(({ label, value }) => addRow(label, value));
     if (!grid.children.length) grid.addClass("is-empty");
 
     if (card.overview && this.isFieldVisible(card, "overview")) {
@@ -945,6 +976,26 @@ export class CardRendererImpl implements CardRenderer {
    * 判断字段在当前卡片类型下是否允许显示。
    * 未配置（旧版 data.json / 新字段）一律视为显示，保证向后兼容。
    */
+  /** 内置字段的显示名，可在设置里改名 */
+  private fieldLabel(card: CardData, field: CardFieldKey, fallback: string): string {
+    const custom = this.getSettings().fieldLabels?.[card.type as CardType]?.[field];
+    return custom && custom.trim() ? custom.trim() : fallback;
+  }
+
+  /** 设置里自建的额外字段 → 渲染行 */
+  private getExtraRows(card: CardData): Array<{ label: string; value: string }> {
+    const defs = this.getSettings().extraFields?.[card.type as CardType] ?? [];
+    const rows: Array<{ label: string; value: string }> = [];
+    defs.forEach((def) => {
+      const key = (def?.key || "").trim();
+      if (!key) return;
+      const value = card.extra?.[key];
+      if (!value) return;
+      rows.push({ label: (def.label || key).trim() || key, value: String(value) });
+    });
+    return rows;
+  }
+
   private isFieldVisible(card: CardData, field: CardFieldKey): boolean {
     const config = this.getSettings().cardFields?.[card.type as CardType];
     const value = config?.[field];

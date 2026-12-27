@@ -7,6 +7,7 @@ import {
   CardFieldKey,
   CardType,
   CardViewerSettings,
+  ExtraFieldDef,
 } from '../types';
 import type CardViewerPlugin from '../main';
 
@@ -188,6 +189,7 @@ export class CardViewerSettingTab extends PluginSettingTab {
       CARD_TYPE_FIELDS[type].forEach((field) => {
         new Setting(typeWrap)
           .setName(CARD_FIELD_LABELS[field])
+          .setDesc('开关控制显不显示，右边输入框可以改这个字段的显示名（留空用默认）')
           .addToggle((toggle) =>
             toggle
               .setValue(this.getFieldValue(type, field))
@@ -195,8 +197,60 @@ export class CardViewerSettingTab extends PluginSettingTab {
                 this.setFieldValue(type, field, value);
                 await this.plugin.saveSettings();
               })
+          )
+          .addText((text) =>
+            text
+              .setPlaceholder(CARD_FIELD_LABELS[field])
+              .setValue(this.getFieldLabel(type, field))
+              .onChange(async (value) => {
+                this.setFieldLabel(type, field, value);
+                await this.plugin.saveSettings();
+              })
           );
       });
+
+      // 自定义字段
+      typeWrap.createEl('h4', { text: '自定义字段' });
+      this.getExtraFields(type).forEach((def, index) => {
+        new Setting(typeWrap)
+          .setDesc('左边填字段名（代码块里的键，或笔记 frontmatter 的同名键），右边填显示名')
+          .addText((text) =>
+            text
+              .setPlaceholder('字段名，如 时长')
+              .setValue(def.key)
+              .onChange(async (value) => {
+                this.updateExtraField(type, index, { key: value.trim() });
+                await this.plugin.saveSettings();
+              })
+          )
+          .addText((text) =>
+            text
+              .setPlaceholder('显示名')
+              .setValue(def.label)
+              .onChange(async (value) => {
+                this.updateExtraField(type, index, { label: value });
+                await this.plugin.saveSettings();
+              })
+          )
+          .addButton((btn) =>
+            btn
+              .setIcon('trash')
+              .setTooltip('删除这个字段')
+              .onClick(async () => {
+                this.removeExtraField(type, index);
+                await this.plugin.saveSettings();
+                this.display();
+              })
+          );
+      });
+
+      new Setting(typeWrap).addButton((btn) =>
+        btn.setButtonText('添加自定义字段').onClick(async () => {
+          this.addExtraField(type);
+          await this.plugin.saveSettings();
+          this.display();
+        })
+      );
 
       new Setting(typeWrap)
         .setName('批量操作')
@@ -229,6 +283,55 @@ export class CardViewerSettingTab extends PluginSettingTab {
             await this.restartPlugin();
           })
       );
+  }
+
+  // 读取内置字段的自定义显示名
+  private getFieldLabel(type: CardType, field: CardFieldKey): string {
+    return this.plugin.settings.fieldLabels?.[type]?.[field] || '';
+  }
+
+  // 写入内置字段的自定义显示名（留空则删除，回落默认名）
+  private setFieldLabel(type: CardType, field: CardFieldKey, value: string): void {
+    if (!this.plugin.settings.fieldLabels) {
+      this.plugin.settings.fieldLabels = {} as CardViewerSettings["fieldLabels"];
+    }
+    const labels = this.plugin.settings.fieldLabels;
+    if (!labels[type]) labels[type] = {};
+    const trimmed = value.trim();
+    if (trimmed) labels[type][field] = trimmed;
+    else delete labels[type][field];
+  }
+
+  private getExtraFields(type: CardType): ExtraFieldDef[] {
+    const extras = this.plugin.settings.extraFields?.[type];
+    return Array.isArray(extras) ? extras : [];
+  }
+
+  private addExtraField(type: CardType): void {
+    if (!this.plugin.settings.extraFields) {
+      this.plugin.settings.extraFields = {} as CardViewerSettings["extraFields"];
+    }
+    if (!Array.isArray(this.plugin.settings.extraFields[type])) {
+      this.plugin.settings.extraFields[type] = [];
+    }
+    this.plugin.settings.extraFields[type].push({ key: '', label: '' });
+  }
+
+  private updateExtraField(
+    type: CardType,
+    index: number,
+    patch: Partial<ExtraFieldDef>
+  ): void {
+    const extras = this.getExtraFields(type);
+    const target = extras[index];
+    if (!target) return;
+    if (patch.key !== undefined) target.key = patch.key;
+    if (patch.label !== undefined) target.label = patch.label;
+  }
+
+  private removeExtraField(type: CardType, index: number): void {
+    const extras = this.getExtraFields(type);
+    if (Array.isArray(extras)) extras.splice(index, 1);
   }
 
   // 读取某个字段的显示开关（未设置视为显示）

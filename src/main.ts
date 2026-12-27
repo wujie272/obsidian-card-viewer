@@ -515,7 +515,12 @@ export default class CardViewerPlugin extends Plugin {
   private mergeSettings(loadedData: unknown): CardViewerSettings {
     const data = (loadedData ?? {}) as Partial<CardViewerSettings>;
     const savedFields = data.cardFields;
+    const savedExtra = data.extraFields;
+    const savedLabels = data.fieldLabels;
+
     const cardFields = {} as CardViewerSettings["cardFields"];
+    const extraFields = {} as CardViewerSettings["extraFields"];
+    const fieldLabels = {} as CardViewerSettings["fieldLabels"];
 
     // 逐类型补齐：新增的卡片类型自动拿到默认值，旧 data.json 不会被覆盖掉
     CARD_TYPE_ORDER.forEach((type) => {
@@ -524,9 +529,17 @@ export default class CardViewerPlugin extends Plugin {
         ...DEFAULT_SETTINGS.cardFields[type],
         ...(saved && typeof saved === "object" ? saved : {}),
       };
+
+      const extra = savedExtra && typeof savedExtra === "object" ? savedExtra[type] : undefined;
+      extraFields[type] = Array.isArray(extra)
+        ? extra.filter((item): item is { key: string; label: string } => !!item && typeof item === "object")
+        : [];
+
+      const labels = savedLabels && typeof savedLabels === "object" ? savedLabels[type] : undefined;
+      fieldLabels[type] = labels && typeof labels === "object" ? { ...labels } : {};
     });
 
-    return { ...DEFAULT_SETTINGS, ...data, cardFields };
+    return { ...DEFAULT_SETTINGS, ...data, cardFields, extraFields, fieldLabels };
   }
 
   /**

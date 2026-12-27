@@ -1,6 +1,18 @@
 import { CardData, CardParser } from '../types';
 import { extractUrlFromMarkdown } from '../utils/urlExtractor';
 
+/** 卡片认识的字段（其余一律归到 extra，供设置里的自定义字段使用） */
+const KNOWN_FIELDS = new Set([
+  "title", "id", "release_date", "region", "rating", "runtime", "genres", "overview",
+  "poster", "cover", "author", "publisher", "isbn", "pages", "album", "duration",
+  "url", "source", "external_url", "repo", "version", "license", "platform",
+  "minAppVersion", "min_app_version", "updated", "icon", "sources", "tags",
+  "features", "feature", "install", "title_en", "titleEn", "english",
+  "loader", "loaders", "env", "status", "open_source", "openSource",
+  "categories", "versions", "downloads", "note", "director", "actor", "actors",
+  "导演", "主演",
+]);
+
 export class CardParserImpl implements CardParser {
   parseCard(type: string, content: string): CardData | null {
     const lines = content.split("\n");
@@ -50,6 +62,19 @@ export class CardParserImpl implements CardParser {
     };
 
     const title = parseField("title");
+
+    // 卡片不认识的字段原样收进 extra（配合设置里的「自定义字段」渲染）
+    const extra: Record<string, string> = {};
+    for (const line of lines) {
+      const matched = line.match(/^([^\s:：][^:：]*?)\s*[:：]\s*(.+)$/);
+      if (!matched) continue;
+      const key = matched[1].trim();
+      const value = matched[2].trim();
+      if (!key || !value || KNOWN_FIELDS.has(key)) continue;
+      if (key in extra) continue;
+      extra[key] = value;
+    }
+
     
     // 通用卡片对象，包含所有可能的字段
     return {
@@ -95,6 +120,7 @@ export class CardParserImpl implements CardParser {
       note: parseField("note"),
       director: parseField("director") || parseField("导演"),
       actor: parseField("actor") || parseField("actors") || parseField("主演"),
+      extra,
     };
   }
 }

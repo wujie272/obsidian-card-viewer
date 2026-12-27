@@ -1121,3 +1121,29 @@
 .card-viewer-error-reason { margin-top: 4px; font-size: 0.72em; color: var(--text-faint); text-align: center; overflow-wrap: anywhere; }
 
 .cv-mod-cover-reason { font-size: 0.66em; color: var(--text-faint); text-align: center; overflow-wrap: anywhere; }
+
+.cv-proj-extra {
+  margin-top: 10px;
+  display: grid;
+  gap: 4px;
+}
+
+.cv-proj-extra-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.85em;
+}
+
+.cv-proj-extra-k {
+  flex: 0 0 auto;
+  min-width: 44px;
+  color: var(--text-faint);
+}
+
+.cv-proj-extra-v {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}

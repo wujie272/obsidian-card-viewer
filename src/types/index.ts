@@ -58,9 +58,12 @@ export interface CardData {
   /** 直接指向一份 mcmod-wiki 生成的笔记，从 frontmatter 补充字段 */
   note?: string;
 
-  /* ---- 电影 / 剧集（豆瓣插件笔记常用字段） ---- */
+  /** 电影 / 剧集（豆瓣插件笔记常用字段） ---- */
   director?: string;
   actor?: string;
+
+  /** 代码块里写了但卡片不认识的字段，以及设置里自建的字段 */
+  extra?: Record<string, string>;
 }
 
 export interface ImageData {
@@ -185,6 +188,10 @@ export interface ImgsRenderer {
   renderImgsGrid(source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void>;
 }
 
+export interface CardFieldSettingsMap {
+  [key: string]: unknown;
+}
+
 export interface CardViewerSettings {
   enableHtmlParsing: boolean;
   requireHtmlPreviewMarker: boolean;
@@ -192,6 +199,17 @@ export interface CardViewerSettings {
   localImagePathPrefix: string;
   /** 每种卡片类型要显示的字段，false 表示隐藏，undefined 视为显示 */
   cardFields: CardFieldsSettings;
+  /** 每种卡片类型自建的额外字段定义（按顺序渲染） */
+  extraFields: Record<CardType, ExtraFieldDef[]>;
+  /** 内置字段的显示名覆盖：{ 类型: { 字段: 自定义名称 } } */
+  fieldLabels: Record<CardType, Record<string, string>>;
+}
+
+export interface ExtraFieldDef {
+  /** 卡片代码块里写的字段名，也可以是笔记 frontmatter 里的键 */
+  key: string;
+  /** 显不显示这个字段的开关 */
+  label: string;
 }
 
 export const DEFAULT_SETTINGS: CardViewerSettings = {
@@ -206,5 +224,21 @@ export const DEFAULT_SETTINGS: CardViewerSettings = {
     music: allEnabled(CARD_TYPE_FIELDS.music),
     project: allEnabled(CARD_TYPE_FIELDS.project),
     mod: allEnabled(CARD_TYPE_FIELDS.mod),
+  },
+  extraFields: {
+    movie: [],
+    tv: [],
+    book: [],
+    music: [],
+    project: [],
+    mod: [],
+  },
+  fieldLabels: {
+    movie: {},
+    tv: {},
+    book: {},
+    music: {},
+    project: {},
+    mod: {},
   },
 };

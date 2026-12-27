@@ -160,6 +160,16 @@ overview: A mechanical automation mod built around gears and stress.
 https://github.com/user-attachments/assets/b0057692-e6a8-45b2-b3e4-3d030ce709dd
 
 
+
+#### Rename fields / add custom fields
+
+Every built-in field row has a text box on the right; whatever you type becomes its label (leave it empty to fall back to the default, e.g. 主演 → 演员表).
+
+Each card type also has a **自定义字段 / Custom fields** list: hit **添加自定义字段**, put the field name on the left and its label on the right.
+- The field name can be written in the code block (`观影渠道: IMAX`); keys the card does not know are kept verbatim.
+- With `note:` you can skip the code block and let it read the same key from the note frontmatter (`binding: 平装` → 装帧).
+- Fields you never register in the settings are not rendered, so spare keys in a code block are harmless.
+
 ## Field Descriptions
 
 ### Common Fields
