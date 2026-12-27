@@ -93,6 +93,8 @@ export class CardParserImpl implements CardParser {
       versions: parseField("versions"),
       downloads: parseField("downloads"),
       note: parseField("note"),
+      director: parseField("director") || parseField("导演"),
+      actor: parseField("actor") || parseField("actors") || parseField("主演"),
     };
   }
 }

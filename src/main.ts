@@ -23,6 +23,7 @@ import { LinkInputModal } from "./modals/LinkInputModal";
 import {
   buildModCardBlock,
   buildNoteCardBlock,
+  detectCardType,
   parseCardLink,
 } from "./utils/cardLink";
 
@@ -92,7 +93,7 @@ export default class CardViewerPlugin extends Plugin {
    * 注册命令面板命令
    */
   private registerCommands(): void {
-    // 1) 从当前笔记生成 mod 卡片（只写 note: 一行，其余从 frontmatter 读）
+    // 1) 从当前笔记生成卡片（自动识别该用哪种卡片，只写 note: 一行）
     this.addCommand({
       id: "insert-mod-card-from-note",
       name: "从当前笔记生成卡片",
@@ -103,15 +104,17 @@ export default class CardViewerPlugin extends Plugin {
           return;
         }
 
-        editor.replaceSelection(`${buildNoteCardBlock(file.path)}\n`);
-
         const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
-        const hasLink = frontmatter && (frontmatter.mcmod || frontmatter.modrinth);
-        new Notice(
-          hasLink
-            ? "Card Viewer：已插入卡片"
-            : "Card Viewer：已插入卡片（笔记里没有 mcmod / modrinth 字段，信息可能不全）"
-        );
+        const cardType = detectCardType(frontmatter);
+        editor.replaceSelection(`${buildNoteCardBlock(file.path, cardType)}\n`);
+
+        if (cardType === "mod" && !(frontmatter && (frontmatter.mcmod || frontmatter.modrinth))) {
+          new Notice(
+            "Card Viewer：已插入 card-mod 卡片（笔记里没有 mcmod / modrinth 字段，信息可能不全）"
+          );
+          return;
+        }
+        new Notice(`Card Viewer：已插入 card-${cardType} 卡片`);
       },
     });
 

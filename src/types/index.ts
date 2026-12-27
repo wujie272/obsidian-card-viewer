@@ -57,6 +57,10 @@ export interface CardData {
   downloads?: string;
   /** 直接指向一份 mcmod-wiki 生成的笔记，从 frontmatter 补充字段 */
   note?: string;
+
+  /* ---- 电影 / 剧集（豆瓣插件笔记常用字段） ---- */
+  director?: string;
+  actor?: string;
 }
 
 export interface ImageData {
@@ -100,7 +104,9 @@ export type CardFieldKey =
   | 'open_source'
   | 'categories'
   | 'versions'
-  | 'downloads';
+  | 'downloads'
+  | 'director'
+  | 'actor';
 
 export type CardFieldSettings = Partial<Record<CardFieldKey, boolean>>;
 export type CardFieldsSettings = Record<CardType, CardFieldSettings>;
@@ -143,12 +149,14 @@ export const CARD_FIELD_LABELS: Record<CardFieldKey, string> = {
   categories: '分类',
   versions: '支持版本',
   downloads: '下载量',
+  director: '导演',
+  actor: '主演',
 };
 
 /** 每种卡片类型可用的字段列表（顺序即设置面板中的显示顺序） */
 export const CARD_TYPE_FIELDS: Record<CardType, CardFieldKey[]> = {
-  movie: ['release_date', 'region', 'runtime', 'rating', 'genres', 'overview'],
-  tv: ['release_date', 'region', 'runtime', 'rating', 'genres', 'overview'],
+  movie: ['release_date', 'region', 'runtime', 'rating', 'genres', 'director', 'actor', 'overview'],
+  tv: ['release_date', 'region', 'runtime', 'rating', 'genres', 'director', 'actor', 'overview'],
   book: ['release_date', 'author', 'publisher', 'isbn', 'pages', 'rating', 'genres', 'overview'],
   music: ['release_date', 'author', 'album', 'duration', 'rating', 'genres', 'overview'],
   project: ['overview', 'sources', 'tags', 'features', 'platform', 'author', 'license', 'updated', 'install'],

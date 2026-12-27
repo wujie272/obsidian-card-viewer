@@ -48,13 +48,16 @@ export class CardRendererImpl implements CardRenderer {
       return;
     }
 
+    // `note:` —— 从另一篇笔记的 frontmatter 补字段，所有卡片类型通用
+    const filled = this.fillCardFromNote(card);
+
     // 项目 / 模组卡片都是一套完全不同的布局，单独走
-    if (card.type === "project") {
-      this.renderProjectCard(el, card, ctx.sourcePath);
+    if (filled.type === "project") {
+      this.renderProjectCard(el, filled, ctx.sourcePath);
       return;
     }
-    if (card.type === "mod") {
-      this.renderModCard(el, this.fillModCardFromNote(card), ctx.sourcePath);
+    if (filled.type === "mod") {
+      this.renderModCard(el, filled, ctx.sourcePath);
       return;
     }
 
@@ -68,22 +71,22 @@ export class CardRendererImpl implements CardRenderer {
     });
 
     // 添加整个卡片的点击事件
-    this.addCardClickHandler(cardEl, card, ctx.sourcePath);
+    this.addCardClickHandler(cardEl, filled, ctx.sourcePath);
 
     // 渲染卡片头部
-    this.renderCardHeader(infoSection, card);
+    this.renderCardHeader(infoSection, filled);
 
     // 渲染评分信息
-    this.renderRating(infoSection, card);
+    this.renderRating(infoSection, filled);
 
     // 渲染详细信息
-    this.renderDetails(infoSection, card);
+    this.renderDetails(infoSection, filled);
 
     // 渲染海报
-    this.renderPoster(posterSection, card, ctx.sourcePath);
+    this.renderPoster(posterSection, filled, ctx.sourcePath);
 
     // 渲染其他信息
-    this.renderAdditionalInfo(infoSection, card);
+    this.renderAdditionalInfo(infoSection, filled);
   }
 
   private addCardClickHandler(cardEl: HTMLElement, card: CardData, sourcePath: string): void {
@@ -140,10 +143,17 @@ export class CardRendererImpl implements CardRenderer {
 
   private renderCardHeader(infoSection: HTMLElement, card: CardData): void {
     const headerEl = infoSection.createEl("div", { cls: "card-viewer-header" });
-    const titleEl = headerEl.createEl("h3", {
+    const titleBox = headerEl.createEl("div", { cls: "card-viewer-title-box" });
+    titleBox.createEl("h3", {
       text: card.title,
       cls: "card-viewer-title",
     });
+    if (card.titleEn) {
+      titleBox.createEl("div", {
+        text: card.titleEn,
+        cls: "card-viewer-title-en",
+      });
+    }
     const headerRightEl = headerEl.createEl("div", {
       cls: "card-viewer-header-right",
     });
@@ -231,7 +241,25 @@ export class CardRendererImpl implements CardRenderer {
       }
       if (card.runtime && this.isFieldVisible(card, "runtime"))
         this.addDetail(detailsEl, "时长", `${card.runtime}分钟`);
+      if (this.isFieldVisible(card, "director")) {
+        this.addDetail(detailsEl, "导演", this.limitList(card.director, 3));
+      }
+      if (this.isFieldVisible(card, "actor")) {
+        this.addDetail(detailsEl, "主演", this.limitList(card.actor, 6));
+      }
     }
+  }
+
+  /** “，a，b，c” 这种名单裁成前 N 项，多了加“等 X 人” */
+  private limitList(value?: string, limit: number = 5): string | undefined {
+    if (!value) return undefined;
+    const items = value
+      .split(/[,，、；;]/)
+      .map((item) => item.trim().replace(/^["'“”]+|["'“”]+$/g, ""))
+      .filter((item) => item.length > 0);
+    if (!items.length) return undefined;
+    if (items.length <= limit) return items.join("、");
+    return `${items.slice(0, limit).join("、")} 等 ${items.length} 人`;
   }
 
   private renderPoster(posterSection: HTMLElement, card: CardData, sourcePath: string): void {
@@ -472,14 +500,15 @@ export class CardRendererImpl implements CardRenderer {
     container.createSpan({ cls: "cv-proj-logo-text", text: icon || fallback });
   }
 
-  /* ------------------------------ mod 卡片 ------------------------------ */
+  /* ------------------- note: 从笔记 frontmatter 补字段 ------------------- */
 
   /**
-   * 搭配 mcmod-wiki 使用：写 `note: 路径/模组笔记.md` 就能直接从该笔记的
-   * frontmatter 补充字段（标题 / 英文名 / 来源 / 平台 / 运作方式 / 状态 / 标签 / 链接），
-   * 代码块里显式写的字段优先，不会被覆盖。
+   * `note: 路径.md` —— 读该笔记的 frontmatter，把卡片里没写的字段补上。
+   * 兼容 mcmod-wiki 笔记（来源 / mcmod / modrinth / 平台 / 运作方式 / 状态 / 标签）
+   * 和豆瓣插件笔记（doubanId / score / cover / genre / datePublished / country /
+   * director / actor / time / desc）。代码块里显式写的字段优先。
    */
-  private fillModCardFromNote(card: CardData): CardData {
+  private fillCardFromNote(card: CardData): CardData {
     if (!card.note) return card;
 
     let frontmatter: Record<string, unknown> | undefined;
@@ -496,41 +525,94 @@ export class CardRendererImpl implements CardRenderer {
     if (!frontmatter) return card;
 
     const filled: CardData = { ...card };
-    const str = (value: unknown): string | undefined => {
+    const store = filled as unknown as Record<string, unknown>;
+
+    const text = (value: unknown): string | undefined => {
       if (value === undefined || value === null) return undefined;
-      const text = Array.isArray(value) ? value.join(", ") : String(value);
-      return text.trim() ? text.trim() : undefined;
+      const str = Array.isArray(value) ? value.join(", ") : String(value);
+      return str.trim() ? str.trim() : undefined;
+    };
+    // 多行简介压成一行，否则卡片里会被换行撑开
+    const flat = (value: unknown): string | undefined =>
+      text(value)?.replace(/\s+/g, " ");
+    const num = (value: unknown): number | undefined => {
+      const str = text(value);
+      if (!str) return undefined;
+      const parsed = parseFloat(str.replace(/[^\d.\-]/g, ""));
+      return Number.isFinite(parsed) ? parsed : undefined;
+    };
+    const fillStr = (key: keyof CardData, value?: string) => {
+      if (!value) return;
+      const current = store[key];
+      if (current === undefined || current === null || current === "") store[key] = value;
+    };
+    const fillNum = (key: keyof CardData, value?: number) => {
+      if (value === undefined) return;
+      const current = store[key];
+      if (current === undefined || current === null) store[key] = value;
     };
 
     // 没写 title 时解析器会给个「未命名」占位，这里当成空，让 frontmatter 补上
-    if ((!filled.title || filled.title === "未命名") && str(frontmatter.title)) {
+    if ((!filled.title || filled.title === "未命名") && text(frontmatter.title)) {
       filled.title = String(frontmatter.title);
     }
-    if (!filled.titleEn) {
-      const alias = Array.isArray(frontmatter.aliases)
-        ? frontmatter.aliases[0]
-        : frontmatter.aliases;
-      if (alias) filled.titleEn = String(alias);
-    }
-    if (!filled.platform) filled.platform = str(frontmatter["平台"]);
-    if (!filled.loader) filled.loader = str(frontmatter["运作方式"]);
-    if (!filled.status) filled.status = str(frontmatter["状态"]);
-    if (!filled.categories) filled.categories = str(frontmatter["类型"]);
-    if (!filled.tags) filled.tags = str(frontmatter["标签"]);
 
-    if (!filled.external_url) {
-      filled.external_url = str(frontmatter.mcmod) || str(frontmatter.modrinth);
-    }
+    // 豆瓣 / 通用字段
+    const alias = Array.isArray(frontmatter.aliases)
+      ? frontmatter.aliases[0]
+      : frontmatter.aliases;
+    fillStr("titleEn", text(frontmatter.originalTitle) || text(alias));
+    fillStr(
+      "poster",
+      text(frontmatter.cover) || text(frontmatter.image) || text(frontmatter.Cover)
+    );
+    fillStr("release_date", text(frontmatter.datePublished) || text(frontmatter.publishyear));
+    fillStr("genres", text(frontmatter.genre) || text(frontmatter.genres));
+    fillStr("overview", flat(frontmatter.desc) || flat(frontmatter.overview));
+    fillStr("region", text(frontmatter.country));
+    fillStr("director", text(frontmatter.director));
+    fillStr("actor", text(frontmatter.actor));
+    fillStr("publisher", text(frontmatter.publisher));
+    fillStr("isbn", text(frontmatter.isbn));
+    fillStr("author", text(frontmatter.author));
+    fillStr("album", text(frontmatter.album));
+    fillNum("rating", num(frontmatter.score) ?? num(frontmatter.rating));
+    fillNum("runtime", num(frontmatter.time));
+    fillNum("pages", num(frontmatter.pages));
+
+    // mcmod-wiki 笔记字段
+    fillStr("platform", text(frontmatter["平台"]));
+    fillStr("loader", text(frontmatter["运作方式"]));
+    fillStr("status", text(frontmatter["状态"]));
+    fillStr("categories", text(frontmatter["类型"]));
+    fillStr("tags", text(frontmatter["标签"]));
+
+    fillStr(
+      "external_url",
+      text(frontmatter.url) ||
+        text(frontmatter.douban_url) ||
+        text(frontmatter.mcmod) ||
+        text(frontmatter.modrinth)
+    );
+
     if (!filled.source) {
-      const label = (str(frontmatter["来源"]) || "").toLowerCase();
+      const label = (text(frontmatter["来源"]) || "").toLowerCase();
       if (label.includes("modrinth")) filled.source = "modrinth";
       else if (label.includes("curse")) filled.source = "curseforge";
       else if (frontmatter.mcmod || label.includes("百科")) filled.source = "mcmod";
       else if (frontmatter.modrinth) filled.source = "modrinth";
     }
-    if (!filled.id && filled.external_url) {
-      const matched = filled.external_url.match(/(?:class|mod|modpacks?|plugin)\/([^/?#]+)/);
-      if (matched) filled.id = matched[1].replace(/\.html?$/i, "");
+
+    if (!filled.id) {
+      const doubanId = text(frontmatter.doubanId);
+      if (doubanId) {
+        filled.id = doubanId;
+      } else if (filled.external_url) {
+        const matched = filled.external_url.match(
+          /(?:class|mod|modpacks?|plugin|subject)\/([^/?#]+)/
+        );
+        if (matched) filled.id = matched[1].replace(/\.html?$/i, "");
+      }
     }
 
     return filled;

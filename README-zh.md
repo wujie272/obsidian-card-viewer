@@ -182,9 +182,14 @@ https://github.com/user-attachments/assets/b0057692-e6a8-45b2-b3e4-3d030ce709dd
 
 插件设置页面的「卡片字段显示」可以为每种卡片类型（电影 / 剧集 / 书籍 / 音乐）分别勾选要显示的字段，取消勾选的字段不会被渲染（不占行、不留空白）。改动后点击设置页底部的「重启插件」按钮（或重新打开笔记）即可生效。旧版本保存的配置里没有这一项时，所有字段默认显示。
 
+> **`note:` 是通用字段**：任何卡片类型都可以写 `note: 某篇笔记.md`，卡片会去读那篇笔记的 frontmatter 补字段（豆瓣插件的 `doubanId` / `score` / `cover` / `genre` / `datePublished` / `country` / `director` / `actor` / `time` / `desc` / `url`，以及 mcmod-wiki 的 `来源` / `mcmod` / `modrinth` / `平台` / `运作方式` / `状态` / `标签`）。代码块里显式写的字段优先。
+
 ### 电影特有字段
 
 - `runtime`: 时长（分钟，也可带单位如"122分钟"）
+- `director`: 导演（多个用逗号分隔）
+- `actor`: 主演，最多显示前 6 位，多了显示「等 N 人」
+- `title_en`: 原名 / 英文名，显示在标题下方（笔记里通常叫 `originalTitle`）
 
 ### 电视剧特有字段
 
@@ -265,7 +270,7 @@ install: BRAT → Add Beta plugin → wujie272/obsidian-mcmod-wiki
 
 | 命令 | 作用 |
 | --- | --- |
-| `从当前笔记生成卡片` | 读当前笔记的路径，在光标处插入 ```` ```card-mod ```` 块，里面只有一行 `note: <本笔记路径>`，其余字段由笔记 frontmatter 自动补；笔记里没有 `mcmod` / `modrinth` 字段时会弹提示 |
+| `从当前笔记生成卡片` | 根据当前笔记的 frontmatter 自动判断卡片类型（`type: movie / teleplay / book / music`，或带 `mcmod` / `modrinth` 的模组笔记），在光标处插入对应的 `card-xxx` 块，里面只有一行 `note: <本笔记路径>`，其余字段由 frontmatter 自动补 |
 | `从剪贴板链接生成卡片` | 读取剪贴板里的 MC百科 / Modrinth / CurseForge 条目链接，解析出 `source` + `id` + 链接并插入卡片块；剪贴板读不到或不是可识别的链接时，会弹一个输入框让你手动粘贴 |
 
 链接识别规则：

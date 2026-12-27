@@ -3,6 +3,8 @@
  * 纯函数（不碰 Obsidian API），方便单测。
  */
 
+import type { CardType } from "../types";
+
 export type CardLinkSource = "mcmod" | "modrinth" | "curseforge";
 
 export interface CardLinkInfo {
@@ -90,9 +92,29 @@ export function parseCardLink(input: string): CardLinkInfo | null {
   return null;
 }
 
+/** 根据笔记 frontmatter 猜该用哪种卡片 */
+export function detectCardType(
+  frontmatter: Record<string, unknown> | undefined | null
+): CardType {
+  if (!frontmatter) return "mod";
+
+  if (frontmatter.mcmod || frontmatter.modrinth) return "mod";
+  if (frontmatter.repo) return "project";
+
+  const raw = String(frontmatter.type ?? frontmatter["类型"] ?? "").toLowerCase();
+  if (raw.includes("teleplay") || raw.includes("tv") || raw.includes("剧集") || raw.includes("电视剧")) {
+    return "tv";
+  }
+  if (raw.includes("movie") || raw.includes("电影") || raw.includes("影片")) return "movie";
+  if (raw.includes("book") || raw.includes("书籍") || raw === "书") return "book";
+  if (raw.includes("music") || raw.includes("音乐") || raw.includes("专辑")) return "music";
+
+  return "mod";
+}
+
 /** 生成 `note:` 形式的卡片块（从当前笔记生成时用） */
-export function buildNoteCardBlock(notePath: string): string {
-  return ["```card-mod", `note: ${notePath}`, "```"].join("\n");
+export function buildNoteCardBlock(notePath: string, type: CardType = "mod"): string {
+  return [`\`\`\`card-${type}`, `note: ${notePath}`, "```"].join("\n");
 }
 
 /** 生成填好 source / id / 链接的卡片块（从剪贴板链接生成时用） */

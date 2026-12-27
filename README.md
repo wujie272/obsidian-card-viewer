@@ -183,9 +183,14 @@ The prefix is only used as a final fallback, and the setting is empty by default
 
 In the plugin settings, the **Card field visibility** section lets you pick which fields are shown for each card type (movie / TV / book / music). Unchecked fields are not rendered at all (no empty row, no leftover gap). Click the **Restart plugin** button at the bottom of the settings tab (or reopen the note) to apply the change. When the setting is missing from an older `data.json`, every field stays visible.
 
+> **`note:` works for every card type**: write `note: some-note.md` and the card fills missing fields from that note's frontmatter (douban plugin's `doubanId` / `score` / `cover` / `genre` / `datePublished` / `country` / `director` / `actor` / `time` / `desc` / `url`, and mcmod-wiki's `来源` / `mcmod` / `modrinth` / `平台` / `运作方式` / `状态` / `标签`). Fields written in the code block take precedence.
+
 ### Movie-Specific Fields
 
 - `runtime`: Duration (in minutes, can include unit like "122 minutes")
+- `director`: Director(s), comma separated
+- `actor`: Cast, first 6 are shown, the rest collapse into "等 N 人"
+- `title_en`: Original / English title, shown under the title (`originalTitle` in douban notes)
 
 ### TV Show-Specific Fields
 
@@ -219,7 +224,7 @@ Two entries are added to the command palette (`Ctrl/Cmd + P`), meant to be used 
 
 | Command | What it does |
 | --- | --- |
-| `从当前笔记生成卡片` (Insert card from current note) | Inserts a ```` ```card-mod ```` block at the cursor containing a single `note: <this note's path>` line; the rest is filled from the note frontmatter. Warns when the note has no `mcmod` / `modrinth` field |
+| `从当前笔记生成卡片` (Insert card from current note) | Detects the card type from the note frontmatter (`type: movie / teleplay / book / music`, or a mod note carrying `mcmod` / `modrinth`) and inserts the matching `card-xxx` block with a single `note: <this note's path>` line; the rest comes from the frontmatter |
 | `从剪贴板链接生成卡片` (Insert card from clipboard link) | Parses an MC百科 / Modrinth / CurseForge entry link from the clipboard into `source` + `id` + url and inserts the card block. If the clipboard is unreadable or holds no recognizable link, a prompt appears to paste it manually |
 
 Recognized links:
