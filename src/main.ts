@@ -104,7 +104,7 @@ export default class CardViewerPlugin extends Plugin {
    * 注册卡片类型处理器
    */
   private registerCardProcessors(): void {
-    const cardTypes: CardType[] = ["movie", "tv", "book", "music", "project"];
+    const cardTypes: CardType[] = ["movie", "tv", "book", "music", "project", "mod"];
 
     cardTypes.forEach((type) => {
       this.registerMarkdownCodeBlockProcessor(

@@ -37,6 +37,26 @@ export interface CardData {
   features?: string;
   /** 安装说明，一行文本，可长按全选复制 */
   install?: string;
+
+  /* ---- mod 卡片（card-mod）专用字段，与 mcmod-wiki 笔记字段对齐 ---- */
+  /** 英文名 / 别名 */
+  titleEn?: string;
+  /** 加载器 / 运作方式，如 Forge / Fabric / NeoForge */
+  loader?: string;
+  /** 运行环境，如客户端 / 服务端 */
+  env?: string;
+  /** 状态，如活跃 / 停更 */
+  status?: string;
+  /** 开源情况，如开源 / 闭源 */
+  openSource?: string;
+  /** 分类，逗号分隔 */
+  categories?: string;
+  /** 支持的 MC 版本，逗号或空格分隔 */
+  versions?: string;
+  /** 下载量（直接写已格式化文本，如 1.2万） */
+  downloads?: string;
+  /** 直接指向一份 mcmod-wiki 生成的笔记，从 frontmatter 补充字段 */
+  note?: string;
 }
 
 export interface ImageData {
@@ -52,7 +72,7 @@ export interface RenderContext {
   ctx: MarkdownPostProcessorContext;
 }
 
-export type CardType = 'movie' | 'tv' | 'book' | 'music' | 'project';
+export type CardType = 'movie' | 'tv' | 'book' | 'music' | 'project' | 'mod';
 
 export type CardFieldKey =
   | 'rating'
@@ -73,12 +93,19 @@ export type CardFieldKey =
   | 'tags'
   | 'features'
   | 'install'
-  | 'updated';
+  | 'updated'
+  | 'loader'
+  | 'env'
+  | 'status'
+  | 'open_source'
+  | 'categories'
+  | 'versions'
+  | 'downloads';
 
 export type CardFieldSettings = Partial<Record<CardFieldKey, boolean>>;
 export type CardFieldsSettings = Record<CardType, CardFieldSettings>;
 
-export const CARD_TYPE_ORDER: CardType[] = ['movie', 'tv', 'book', 'music', 'project'];
+export const CARD_TYPE_ORDER: CardType[] = ['movie', 'tv', 'book', 'music', 'project', 'mod'];
 
 export const CARD_TYPE_LABELS: Record<CardType, string> = {
   movie: '电影 (card-movie)',
@@ -86,6 +113,7 @@ export const CARD_TYPE_LABELS: Record<CardType, string> = {
   book: '书籍 (card-book)',
   music: '音乐 (card-music)',
   project: '项目 (card-project)',
+  mod: '模组 (card-mod)',
 };
 
 export const CARD_FIELD_LABELS: Record<CardFieldKey, string> = {
@@ -108,6 +136,13 @@ export const CARD_FIELD_LABELS: Record<CardFieldKey, string> = {
   features: '功能列表',
   install: '安装说明',
   updated: '最后更新',
+  loader: '加载器 / 运作方式',
+  env: '运行环境',
+  status: '状态',
+  open_source: '开源情况',
+  categories: '分类',
+  versions: '支持版本',
+  downloads: '下载量',
 };
 
 /** 每种卡片类型可用的字段列表（顺序即设置面板中的显示顺序） */
@@ -117,6 +152,7 @@ export const CARD_TYPE_FIELDS: Record<CardType, CardFieldKey[]> = {
   book: ['release_date', 'author', 'publisher', 'isbn', 'pages', 'rating', 'genres', 'overview'],
   music: ['release_date', 'author', 'album', 'duration', 'rating', 'genres', 'overview'],
   project: ['overview', 'sources', 'tags', 'features', 'platform', 'author', 'license', 'updated', 'install'],
+  mod: ['overview', 'categories', 'platform', 'loader', 'env', 'versions', 'status', 'open_source', 'author', 'downloads', 'license', 'tags', 'updated'],
 };
 
 const allEnabled = (fields: CardFieldKey[]): CardFieldSettings =>
@@ -161,5 +197,6 @@ export const DEFAULT_SETTINGS: CardViewerSettings = {
     book: allEnabled(CARD_TYPE_FIELDS.book),
     music: allEnabled(CARD_TYPE_FIELDS.music),
     project: allEnabled(CARD_TYPE_FIELDS.project),
+    mod: allEnabled(CARD_TYPE_FIELDS.mod),
   },
 };

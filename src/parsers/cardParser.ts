@@ -62,7 +62,7 @@ export class CardParserImpl implements CardParser {
       runtime: parseNumber("runtime"),
       genres: parseField("genres"),
       overview: parseField("overview"),
-      poster: parseUrlField("poster") || findImplicitPoster(),
+      poster: parseUrlField("poster") || parseUrlField("cover") || findImplicitPoster(),
       author: parseField("author"),
       publisher: parseField("publisher"),
       isbn: parseField("isbn"),
@@ -84,6 +84,15 @@ export class CardParserImpl implements CardParser {
       features:
         parseField("features") || collectRepeated("feature").join(" | ") || undefined,
       install: parseField("install"),
+      titleEn: parseField("title_en") || parseField("titleEn") || parseField("english"),
+      loader: parseField("loader") || parseField("loaders"),
+      env: parseField("env"),
+      status: parseField("status"),
+      openSource: parseField("open_source") || parseField("openSource"),
+      categories: parseField("categories"),
+      versions: parseField("versions"),
+      downloads: parseField("downloads"),
+      note: parseField("note"),
     };
   }
 }

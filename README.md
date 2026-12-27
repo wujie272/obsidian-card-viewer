@@ -107,6 +107,42 @@ install: BRAT → Add Beta plugin → wujie272/obsidian-mcmod-wiki
 ```
 ````
 
+##### Mod Card
+
+Meant to be used together with the [mcmod-wiki](https://github.com/wujie272/obsidian-mcmod-wiki) plugin. The short way is to point at a generated note and let it fill the fields from the note frontmatter:
+
+````
+```card-mod
+note: Minecraft/mods/create.md
+downloads: 120M
+versions: 1.20.1, 1.19.2
+```
+````
+
+Or write everything by hand:
+
+````
+```card-mod
+title: Create
+title_en: Create
+source: mcmod
+id: 2021
+platform: Client / Server
+loader: Forge / Fabric
+env: Client, Server
+status: Active
+open_source: Open source
+categories: Tech, Logistics
+versions: 1.20.1, 1.19.2
+author: simibubi
+downloads: 120M
+license: MIT
+tags: automation, gears
+updated: 2026-12
+overview: A mechanical automation mod built around gears and stress.
+```
+````
+
 ##### HTML Content Preview
 
 ````

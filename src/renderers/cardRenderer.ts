@@ -12,6 +12,19 @@ import {
   ImagePathProcessor,
 } from "../utils/imagePathProcessor";
 
+/** 模组来源 → 显示名 / 链接前缀 */
+const MOD_SOURCE_LABELS: Record<string, string> = {
+  mcmod: "MC百科",
+  modrinth: "Modrinth",
+  curseforge: "CurseForge",
+};
+
+const MOD_SOURCE_BASE: Record<string, string> = {
+  mcmod: "https://www.mcmod.cn/class/",
+  modrinth: "https://modrinth.com/mod/",
+  curseforge: "https://www.curseforge.com/minecraft/mc-mods/",
+};
+
 export class CardRendererImpl implements CardRenderer {
   private imagePathProcessor: ImagePathProcessor;
 
@@ -35,9 +48,13 @@ export class CardRendererImpl implements CardRenderer {
       return;
     }
 
-    // 项目卡片是一套完全不同的布局，单独走
+    // 项目 / 模组卡片都是一套完全不同的布局，单独走
     if (card.type === "project") {
       this.renderProjectCard(el, card, ctx.sourcePath);
+      return;
+    }
+    if (card.type === "mod") {
+      this.renderModCard(el, this.fillModCardFromNote(card), ctx.sourcePath);
       return;
     }
 
@@ -413,6 +430,14 @@ export class CardRendererImpl implements CardRenderer {
       .filter((item) => item.length > 0);
   }
 
+  /** 比 splitList 多拆「/」「、」，用于加载器、运行环境、MC 版本这种并列值 */
+  private splitTokens(value: string): string[] {
+    return value
+      .split(/[,，|｜/、]/)
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  }
+
   private splitFeatures(value: string): string[] {
     return value
       .split(/[|｜\n]/)
@@ -445,6 +470,197 @@ export class CardRendererImpl implements CardRenderer {
     }
 
     container.createSpan({ cls: "cv-proj-logo-text", text: icon || fallback });
+  }
+
+  /* ------------------------------ mod 卡片 ------------------------------ */
+
+  /**
+   * 搭配 mcmod-wiki 使用：写 `note: 路径/模组笔记.md` 就能直接从该笔记的
+   * frontmatter 补充字段（标题 / 英文名 / 来源 / 平台 / 运作方式 / 状态 / 标签 / 链接），
+   * 代码块里显式写的字段优先，不会被覆盖。
+   */
+  private fillModCardFromNote(card: CardData): CardData {
+    if (!card.note) return card;
+
+    let frontmatter: Record<string, unknown> | undefined;
+    try {
+      const file = this.app.vault.getAbstractFileByPath(card.note);
+      if (file) {
+        frontmatter = this.app.metadataCache.getFileCache(file as any)?.frontmatter as
+          | Record<string, unknown>
+          | undefined;
+      }
+    } catch (error) {
+      console.warn(`CardViewer: 读取笔记 frontmatter 失败: ${card.note}`, error);
+    }
+    if (!frontmatter) return card;
+
+    const filled: CardData = { ...card };
+    const str = (value: unknown): string | undefined => {
+      if (value === undefined || value === null) return undefined;
+      const text = Array.isArray(value) ? value.join(", ") : String(value);
+      return text.trim() ? text.trim() : undefined;
+    };
+
+    // 没写 title 时解析器会给个「未命名」占位，这里当成空，让 frontmatter 补上
+    if ((!filled.title || filled.title === "未命名") && str(frontmatter.title)) {
+      filled.title = String(frontmatter.title);
+    }
+    if (!filled.titleEn) {
+      const alias = Array.isArray(frontmatter.aliases)
+        ? frontmatter.aliases[0]
+        : frontmatter.aliases;
+      if (alias) filled.titleEn = String(alias);
+    }
+    if (!filled.platform) filled.platform = str(frontmatter["平台"]);
+    if (!filled.loader) filled.loader = str(frontmatter["运作方式"]);
+    if (!filled.status) filled.status = str(frontmatter["状态"]);
+    if (!filled.categories) filled.categories = str(frontmatter["类型"]);
+    if (!filled.tags) filled.tags = str(frontmatter["标签"]);
+
+    if (!filled.external_url) {
+      filled.external_url = str(frontmatter.mcmod) || str(frontmatter.modrinth);
+    }
+    if (!filled.source) {
+      const label = (str(frontmatter["来源"]) || "").toLowerCase();
+      if (label.includes("modrinth")) filled.source = "modrinth";
+      else if (label.includes("curse")) filled.source = "curseforge";
+      else if (frontmatter.mcmod || label.includes("百科")) filled.source = "mcmod";
+      else if (frontmatter.modrinth) filled.source = "modrinth";
+    }
+    if (!filled.id && filled.external_url) {
+      const matched = filled.external_url.match(/(?:class|mod|modpacks?|plugin)\/([^/?#]+)/);
+      if (matched) filled.id = matched[1].replace(/\.html?$/i, "");
+    }
+
+    return filled;
+  }
+
+  private getModUrl(card: CardData): string | undefined {
+    if (card.external_url) return card.external_url;
+    if (card.source && card.id) {
+      const base = MOD_SOURCE_BASE[card.source];
+      if (base) {
+        const suffix = card.source === "mcmod" ? ".html" : "";
+        return `${base}${card.id}${suffix}`;
+      }
+    }
+    if (card.repo) return `https://github.com/${card.repo}`;
+    return card.url;
+  }
+
+  private renderModCard(el: HTMLElement, card: CardData, sourcePath: string): void {
+    const root = el.createEl("div", { cls: "card-viewer-card cv-mod" });
+    const url = this.getModUrl(card);
+    const sourceLabel = card.source ? MOD_SOURCE_LABELS[card.source] || card.source : undefined;
+
+    if (url) {
+      root.addClass("card-viewer-clickable");
+      root.addEventListener("click", (e) => {
+        const target = e.target as HTMLElement | null;
+        if (target && typeof target.closest === "function" && target.closest("a")) return;
+        e.preventDefault();
+        window.open(url, "_blank");
+      });
+    }
+
+    // 顶部：封面 + 名称 / 英文名 / 胶囊
+    const top = root.createEl("div", { cls: "cv-mod-top" });
+    this.renderModCover(top.createEl("div", { cls: "cv-mod-cover" }), card, sourcePath);
+
+    const head = top.createEl("div", { cls: "cv-mod-head" });
+    head.createEl("div", { cls: "cv-mod-title", text: card.title });
+    if (card.titleEn) {
+      head.createEl("div", { cls: "cv-mod-title-en", text: card.titleEn });
+    }
+
+    const chips = head.createEl("div", { cls: "cv-mod-chips" });
+    let chipCount = 0;
+    const addChip = (text: string, key: boolean = false) => {
+      chips.createEl("span", {
+        cls: `cv-mod-chip${key ? " is-key" : ""}`,
+        text,
+      });
+      chipCount++;
+    };
+    if (sourceLabel) addChip(sourceLabel, true);
+    if (card.platform && this.isFieldVisible(card, "platform")) addChip(card.platform);
+    if (card.loader && this.isFieldVisible(card, "loader")) {
+      this.splitTokens(card.loader).forEach((item) => addChip(item));
+    }
+    if (card.env && this.isFieldVisible(card, "env")) {
+      this.splitTokens(card.env).forEach((item) => addChip(item));
+    }
+    if (card.status && this.isFieldVisible(card, "status")) addChip(card.status);
+    if (!chipCount) chips.addClass("is-empty");
+
+    // 支持的 MC 版本
+    if (card.versions && this.isFieldVisible(card, "versions")) {
+      const versionRow = root.createEl("div", { cls: "cv-mod-versions" });
+      versionRow.createEl("span", { cls: "cv-mod-versions-label", text: "MC 版本" });
+      const box = versionRow.createEl("div", { cls: "cv-mod-versions-list" });
+      this.splitTokens(card.versions.replace(/\s+(?=\d)/g, ",")).forEach((version) => {
+        box.createEl("span", { cls: "cv-mod-version", text: version });
+      });
+    }
+
+    // 信息网格
+    const grid = root.createEl("div", { cls: "cv-mod-grid" });
+    const addRow = (label: string, value?: string, field?: CardFieldKey) => {
+      if (!value) return;
+      if (field && !this.isFieldVisible(card, field)) return;
+      const row = grid.createEl("div", { cls: "cv-mod-row" });
+      row.createEl("span", { cls: "cv-mod-k", text: label });
+      row.createEl("span", { cls: "cv-mod-v", text: value });
+    };
+
+    addRow("分类", card.categories, "categories");
+    addRow("作者", card.author, "author");
+    addRow("开源", card.openSource, "open_source");
+    addRow("下载量", card.downloads, "downloads");
+    addRow("许可", card.license, "license");
+    addRow("标签", card.tags, "tags");
+    addRow("更新", card.updated, "updated");
+    if (!grid.children.length) grid.addClass("is-empty");
+
+    if (card.overview && this.isFieldVisible(card, "overview")) {
+      root.createEl("p", { cls: "cv-mod-desc", text: card.overview });
+    }
+
+    // 底部：来源跳转
+    if (url) {
+      const foot = root.createEl("div", { cls: "cv-mod-foot" });
+      foot.createEl("a", {
+        cls: "cv-mod-btn",
+        text: `${sourceLabel || "打开"} ↗`,
+        attr: { href: url, target: "_blank", rel: "noopener noreferrer" },
+      });
+      if (card.id) {
+        foot.createEl("span", { cls: "cv-mod-id", text: `ID ${card.id}` });
+      }
+    }
+  }
+
+  private renderModCover(container: HTMLElement, card: CardData, sourcePath: string): void {
+    if (card.poster) {
+      const src = this.imagePathProcessor.processImagePath(card.poster, sourcePath);
+      const img = container.createEl("img", {
+        cls: "cv-mod-cover-img",
+        attr: { src, alt: card.title || "" },
+      });
+      img.onerror = () => {
+        img.addClass("is-hidden");
+        container.createEl("span", {
+          cls: "cv-mod-cover-text",
+          text: (Array.from(card.title || "?")[0] || "?").toUpperCase(),
+        });
+      };
+      return;
+    }
+    container.createEl("span", {
+      cls: "cv-mod-cover-text",
+      text: (Array.from(card.title || "?")[0] || "?").toUpperCase(),
+    });
   }
 
   /**

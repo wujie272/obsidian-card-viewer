@@ -107,6 +107,42 @@ install: BRAT → Add Beta plugin → wujie272/obsidian-mcmod-wiki
 ```
 ````
 
+##### 模组卡片
+
+配合 [mcmod-wiki](https://github.com/wujie272/obsidian-mcmod-wiki) 插件使用，用来展示一个模组 / 资料条目的信息。最省事的写法是直接指向已生成的笔记，让它从 frontmatter 补字段：
+
+````
+```card-mod
+note: 我的世界/模组/机械动力.md
+downloads: 1.2亿
+versions: 1.20.1, 1.19.2
+```
+````
+
+也可以全部手写：
+
+````
+```card-mod
+title: 机械动力
+title_en: Create
+source: mcmod
+id: 2021
+platform: 客户端 / 服务端
+loader: Forge / Fabric
+env: 客户端, 服务端
+status: 活跃
+open_source: 开源
+categories: 科技, 物流
+versions: 1.20.1, 1.19.2
+author: simibubi
+downloads: 1.2亿
+license: MIT
+tags: 自动化, 齿轮
+updated: 2026-12
+overview: 一套以齿轮与应力为核心的机械自动化模组。
+```
+````
+
 ##### HTML 内容预览
 
 ````
@@ -168,6 +204,18 @@ https://github.com/user-attachments/assets/b0057692-e6a8-45b2-b3e4-3d030ce709dd
 - `album`: 专辑
 - `duration`: 时长（秒，显示为分:秒格式）
 - `url`: 播放链接
+
+### 模组卡片字段（`card-mod`）
+
+- `source`: `mcmod` / `modrinth` / `curseforge`，决定高亮胶囊和链接前缀
+- `id`: 条目 ID / slug（`mcmod` 会拼成 `mcmod.cn/class/<id>.html`）
+- `title_en`: 英文名 / 别名
+- `platform` / `loader` / `env` / `status`: 平台、加载器（`/` `、` 可并排多个）、运行环境、状态，均为胶囊
+- `versions`: 支持的 MC 版本，逗号 / 空格 / `、` / `/` 分隔，渲染成版本小标签
+- `open_source` / `categories` / `downloads` / `license` / `tags` / `author` / `updated`: 信息网格里的行
+- `overview`: 简介
+- `cover`（同 `poster`）: 封面图路径，缺省用标题首字占位
+- `note`: 指向 mcmod-wiki 生成的笔记，从它的 frontmatter（`title` / `aliases` / `来源` / `mcmod` / `modrinth` / `平台` / `运作方式` / `状态` / `类型` / `标签`）自动补字段；**代码块里显式写的字段优先**
 
 ### 项目卡片（`card-project`）
 
