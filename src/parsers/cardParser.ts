@@ -27,6 +27,16 @@ export class CardParserImpl implements CardParser {
       return value ? parseFloat(value) : undefined;
     };
 
+    // 收集一个字段重复出现的多行（如多行 feature: xxx）
+    const collectRepeated = (field: string): string[] => {
+      const values: string[] = [];
+      for (const line of lines) {
+        const match = line.match(new RegExp(`^${field}:\\s*(.*)$`));
+        if (match && match[1].trim()) values.push(match[1].trim());
+      }
+      return values;
+    };
+
     // 检查是否有直接包含的图片格式作为海报
     const findImplicitPoster = (): string | undefined => {
       for (const line of lines) {
@@ -62,6 +72,18 @@ export class CardParserImpl implements CardParser {
       url: parseUrlField("url"),
       source: parseField("source"),
       external_url: parseUrlField("external_url"),
+      repo: parseField("repo"),
+      version: parseField("version"),
+      license: parseField("license"),
+      platform: parseField("platform"),
+      minAppVersion: parseField("minAppVersion") || parseField("min_app_version"),
+      updated: parseField("updated"),
+      icon: parseField("icon"),
+      sources: parseField("sources"),
+      tags: parseField("tags"),
+      features:
+        parseField("features") || collectRepeated("feature").join(" | ") || undefined,
+      install: parseField("install"),
     };
   }
 }

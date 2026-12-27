@@ -240,7 +240,7 @@ export class CardViewerSettingTab extends PluginSettingTab {
   // 写入某个字段的显示开关
   private setFieldValue(type: CardType, field: CardFieldKey, value: boolean): void {
     if (!this.plugin.settings.cardFields) {
-      this.plugin.settings.cardFields = { movie: {}, tv: {}, book: {}, music: {} };
+      this.plugin.settings.cardFields = {} as CardViewerSettings["cardFields"];
     }
     const typeSettings = this.plugin.settings.cardFields;
     if (!typeSettings[type]) {

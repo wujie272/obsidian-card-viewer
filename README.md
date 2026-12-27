@@ -86,6 +86,27 @@ url: https://163cn.tv/Ial8GCT
 
 > **Note**: The `duration` field for music is in seconds and will be automatically converted to "minutes:seconds" format when displayed (e.g., 4:30).
 
+##### Project Card
+
+````
+```card-project
+title: MC Mod Wiki Helper
+icon: 🧱
+repo: wujie272/obsidian-mcmod-wiki
+version: 1.6.4
+author: Jay
+license: MIT
+platform: Desktop + Mobile
+minAppVersion: 1.4.0
+updated: 2026-12
+overview: Search MC百科 / Modrinth / CurseForge and turn an entry into a structured note.
+sources: MC百科, Modrinth, CurseForge
+tags: minecraft, mcmod, modrinth
+features: Generate note: title / category / versions / cover / body | Refresh in place: keep your own content untouched
+install: BRAT → Add Beta plugin → wujie272/obsidian-mcmod-wiki
+```
+````
+
 ##### HTML Content Preview
 
 ````

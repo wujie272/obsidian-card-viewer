@@ -6,6 +6,7 @@ import {
 } from "obsidian";
 import {
   CardType,
+  CARD_TYPE_ORDER,
   ErrorHandler,
   CardViewerSettings,
   DEFAULT_SETTINGS,
@@ -103,7 +104,7 @@ export default class CardViewerPlugin extends Plugin {
    * 注册卡片类型处理器
    */
   private registerCardProcessors(): void {
-    const cardTypes: CardType[] = ["movie", "tv", "book", "music"];
+    const cardTypes: CardType[] = ["movie", "tv", "book", "music", "project"];
 
     cardTypes.forEach((type) => {
       this.registerMarkdownCodeBlockProcessor(
@@ -437,28 +438,19 @@ export default class CardViewerPlugin extends Plugin {
    */
   private mergeSettings(loadedData: unknown): CardViewerSettings {
     const data = (loadedData ?? {}) as Partial<CardViewerSettings>;
-    const merged: CardViewerSettings = {
-      ...DEFAULT_SETTINGS,
-      ...data,
-      cardFields: {
-        movie: { ...DEFAULT_SETTINGS.cardFields.movie },
-        tv: { ...DEFAULT_SETTINGS.cardFields.tv },
-        book: { ...DEFAULT_SETTINGS.cardFields.book },
-        music: { ...DEFAULT_SETTINGS.cardFields.music },
-      },
-    };
-
     const savedFields = data.cardFields;
-    if (savedFields && typeof savedFields === "object") {
-      (Object.keys(merged.cardFields) as CardType[]).forEach((type) => {
-        const saved = savedFields[type];
-        if (saved && typeof saved === "object") {
-          merged.cardFields[type] = { ...merged.cardFields[type], ...saved };
-        }
-      });
-    }
+    const cardFields = {} as CardViewerSettings["cardFields"];
 
-    return merged;
+    // 逐类型补齐：新增的卡片类型自动拿到默认值，旧 data.json 不会被覆盖掉
+    CARD_TYPE_ORDER.forEach((type) => {
+      const saved = savedFields && typeof savedFields === "object" ? savedFields[type] : undefined;
+      cardFields[type] = {
+        ...DEFAULT_SETTINGS.cardFields[type],
+        ...(saved && typeof saved === "object" ? saved : {}),
+      };
+    });
+
+    return { ...DEFAULT_SETTINGS, ...data, cardFields };
   }
 
   /**

@@ -18,6 +18,25 @@ export interface CardData {
   url?: string;
   source?: string;
   external_url?: string;
+
+  /* ---- project 卡片（card-project）专用字段 ---- */
+  /** GitHub 仓库，形如 owner/name，用于拼接链接与 Releases */
+  repo?: string;
+  version?: string;
+  license?: string;
+  platform?: string;
+  minAppVersion?: string;
+  updated?: string;
+  /** emoji 或图片路径 */
+  icon?: string;
+  /** 数据源（高亮胶囊），逗号 / 竖线分隔 */
+  sources?: string;
+  /** 普通标签，逗号 / 竖线分隔 */
+  tags?: string;
+  /** 功能列表，`|` 分隔，支持 `**标题：说明**` 写法 */
+  features?: string;
+  /** 安装说明，一行文本，可长按全选复制 */
+  install?: string;
 }
 
 export interface ImageData {
@@ -33,7 +52,7 @@ export interface RenderContext {
   ctx: MarkdownPostProcessorContext;
 }
 
-export type CardType = 'movie' | 'tv' | 'book' | 'music';
+export type CardType = 'movie' | 'tv' | 'book' | 'music' | 'project';
 
 export type CardFieldKey =
   | 'rating'
@@ -47,18 +66,26 @@ export type CardFieldKey =
   | 'duration'
   | 'publisher'
   | 'isbn'
-  | 'pages';
+  | 'pages'
+  | 'license'
+  | 'platform'
+  | 'sources'
+  | 'tags'
+  | 'features'
+  | 'install'
+  | 'updated';
 
 export type CardFieldSettings = Partial<Record<CardFieldKey, boolean>>;
 export type CardFieldsSettings = Record<CardType, CardFieldSettings>;
 
-export const CARD_TYPE_ORDER: CardType[] = ['movie', 'tv', 'book', 'music'];
+export const CARD_TYPE_ORDER: CardType[] = ['movie', 'tv', 'book', 'music', 'project'];
 
 export const CARD_TYPE_LABELS: Record<CardType, string> = {
   movie: '电影 (card-movie)',
   tv: '剧集 (card-tv)',
   book: '书籍 (card-book)',
   music: '音乐 (card-music)',
+  project: '项目 (card-project)',
 };
 
 export const CARD_FIELD_LABELS: Record<CardFieldKey, string> = {
@@ -74,6 +101,13 @@ export const CARD_FIELD_LABELS: Record<CardFieldKey, string> = {
   publisher: '出版社',
   isbn: 'ISBN',
   pages: '页数',
+  license: '许可证',
+  platform: '平台',
+  sources: '数据源',
+  tags: '标签',
+  features: '功能列表',
+  install: '安装说明',
+  updated: '最后更新',
 };
 
 /** 每种卡片类型可用的字段列表（顺序即设置面板中的显示顺序） */
@@ -82,6 +116,7 @@ export const CARD_TYPE_FIELDS: Record<CardType, CardFieldKey[]> = {
   tv: ['release_date', 'region', 'runtime', 'rating', 'genres', 'overview'],
   book: ['release_date', 'author', 'publisher', 'isbn', 'pages', 'rating', 'genres', 'overview'],
   music: ['release_date', 'author', 'album', 'duration', 'rating', 'genres', 'overview'],
+  project: ['overview', 'sources', 'tags', 'features', 'platform', 'author', 'license', 'updated', 'install'],
 };
 
 const allEnabled = (fields: CardFieldKey[]): CardFieldSettings =>
@@ -125,5 +160,6 @@ export const DEFAULT_SETTINGS: CardViewerSettings = {
     tv: allEnabled(CARD_TYPE_FIELDS.tv),
     book: allEnabled(CARD_TYPE_FIELDS.book),
     music: allEnabled(CARD_TYPE_FIELDS.music),
+    project: allEnabled(CARD_TYPE_FIELDS.project),
   },
 };

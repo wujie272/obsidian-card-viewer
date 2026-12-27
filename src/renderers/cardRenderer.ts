@@ -35,6 +35,12 @@ export class CardRendererImpl implements CardRenderer {
       return;
     }
 
+    // 项目卡片是一套完全不同的布局，单独走
+    if (card.type === "project") {
+      this.renderProjectCard(el, card, ctx.sourcePath);
+      return;
+    }
+
     const cardEl = el.createEl("div", { cls: "card-viewer-card" });
     const cardContent = cardEl.createEl("div", { cls: "card-viewer-content" });
     const posterSection = cardContent.createEl("div", {
@@ -277,6 +283,168 @@ export class CardRendererImpl implements CardRenderer {
         cls: "card-viewer-overview-text",
       });
     }
+  }
+
+  /* ---------------------------- project 卡片 ---------------------------- */
+
+  private renderProjectCard(el: HTMLElement, card: CardData, sourcePath: string): void {
+    const root = el.createEl("div", { cls: "card-viewer-card cv-proj" });
+    const url = this.getProjectUrl(card);
+
+    if (url) {
+      root.addClass("card-viewer-clickable");
+      root.addEventListener("click", (e) => {
+        const target = e.target as HTMLElement | null;
+        // 按钮/链接自己的点击不拦，否则会一次开两个页签
+        if (target && typeof target.closest === "function" && target.closest("a")) return;
+        e.preventDefault();
+        window.open(url, "_blank");
+      });
+    }
+
+    // 头部：图标 + 标题/副标题 + 许可证徽章
+    const head = root.createEl("div", { cls: "cv-proj-head" });
+    this.renderProjectIcon(
+      head.createEl("div", { cls: "cv-proj-logo" }),
+      card,
+      sourcePath
+    );
+
+    const titleBox = head.createEl("div", { cls: "cv-proj-titlebox" });
+    titleBox.createEl("div", { cls: "cv-proj-title", text: card.title });
+
+    const subParts: string[] = [];
+    if (card.repo) subParts.push(card.repo);
+    if (card.version) {
+      subParts.push(/^v/i.test(card.version) ? card.version : `v${card.version}`);
+    }
+    if (card.author && this.isFieldVisible(card, "author")) {
+      subParts.push(`by ${card.author}`);
+    }
+    if (subParts.length) {
+      titleBox.createEl("div", { cls: "cv-proj-sub", text: subParts.join(" · ") });
+    }
+
+    if (card.license && this.isFieldVisible(card, "license")) {
+      head.createEl("span", { cls: "cv-proj-badge", text: card.license });
+    }
+
+    if (card.overview && this.isFieldVisible(card, "overview")) {
+      root.createEl("p", { cls: "cv-proj-desc", text: card.overview });
+    }
+
+    // 胶囊：数据源（高亮）+ 标签 + 平台/适配版本
+    const chips = root.createEl("div", { cls: "cv-proj-chips" });
+    let chipCount = 0;
+    const addChip = (text: string, key: boolean = false) => {
+      chips.createEl("span", {
+        cls: `cv-proj-chip${key ? " is-key" : ""}`,
+        text,
+      });
+      chipCount++;
+    };
+
+    if (card.sources && this.isFieldVisible(card, "sources")) {
+      this.splitList(card.sources).forEach((item) => addChip(item, true));
+    }
+    if (card.tags && this.isFieldVisible(card, "tags")) {
+      this.splitList(card.tags).forEach((item) => addChip(item));
+    }
+    if (this.isFieldVisible(card, "platform")) {
+      if (card.platform) addChip(card.platform);
+      if (card.minAppVersion) addChip(`Obsidian ≥ ${card.minAppVersion}`);
+    }
+    if (!chipCount) chips.addClass("is-empty");
+
+    // 功能列表
+    if (card.features && this.isFieldVisible(card, "features")) {
+      const list = root.createEl("ul", { cls: "cv-proj-list" });
+      this.splitFeatures(card.features).forEach((item) => {
+        const li = list.createEl("li");
+        const matched = item.match(/^([^：:]{1,24})[：:]\s*(.+)$/);
+        if (matched) {
+          li.createEl("b", { text: matched[1] });
+          li.createSpan({ cls: "cv-proj-feat-text", text: `：${matched[2]}` });
+        } else {
+          li.createSpan({ cls: "cv-proj-feat-text", text: item });
+        }
+      });
+    }
+
+    // 底部：按钮 + 更新时间
+    const foot = root.createEl("div", { cls: "cv-proj-foot" });
+    if (url) {
+      foot.createEl("a", {
+        cls: "cv-proj-btn",
+        text: "GitHub ↗",
+        attr: { href: url, target: "_blank", rel: "noopener noreferrer" },
+      });
+    }
+    if (card.repo) {
+      foot.createEl("a", {
+        cls: "cv-proj-btn is-ghost",
+        text: "Releases",
+        attr: {
+          href: `https://github.com/${card.repo}/releases`,
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
+      });
+    }
+    if (card.updated && this.isFieldVisible(card, "updated")) {
+      foot.createEl("span", { cls: "cv-proj-meta", text: `最后更新 ${card.updated}` });
+    }
+
+    if (card.install && this.isFieldVisible(card, "install")) {
+      root.createEl("code", { cls: "cv-proj-code", text: card.install });
+    }
+  }
+
+  private getProjectUrl(card: CardData): string | undefined {
+    if (card.external_url) return card.external_url;
+    if (card.repo) return `https://github.com/${card.repo}`;
+    return card.url;
+  }
+
+  private splitList(value: string): string[] {
+    return value
+      .split(/[,，|｜]/)
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  }
+
+  private splitFeatures(value: string): string[] {
+    return value
+      .split(/[|｜\n]/)
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  }
+
+  private renderProjectIcon(
+    container: HTMLElement,
+    card: CardData,
+    sourcePath: string
+  ): void {
+    const icon = (card.icon || "").trim();
+    const looksLikeImage =
+      /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(icon) ||
+      /^(https?:|attachments\/|\.{0,2}\/)/.test(icon);
+    const fallback = (Array.from((card.title || "?").trim())[0] || "?").toUpperCase();
+
+    if (icon && looksLikeImage) {
+      const src = this.imagePathProcessor.processImagePath(icon, sourcePath);
+      const img = container.createEl("img", {
+        cls: "cv-proj-logo-img",
+        attr: { src, alt: "" },
+      });
+      img.onerror = () => {
+        img.addClass("is-hidden");
+        container.createSpan({ cls: "cv-proj-logo-text", text: fallback });
+      };
+      return;
+    }
+
+    container.createSpan({ cls: "cv-proj-logo-text", text: icon || fallback });
   }
 
   /**

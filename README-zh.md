@@ -86,6 +86,27 @@ url: https://163cn.tv/Ial8GCT
 
 > **注意**：音乐的 `duration` 字段以秒为单位，显示时会自动转换为 "分:秒" 格式（如 4:30）。
 
+##### 项目卡片
+
+````
+```card-project
+title: MC百科助手
+icon: 🧱
+repo: wujie272/obsidian-mcmod-wiki
+version: 1.6.4
+author: Jay
+license: MIT
+platform: 桌面 + 移动
+minAppVersion: 1.4.0
+updated: 2026-12
+overview: 把 MC百科 / Modrinth / CurseForge 塞进 Obsidian：搜条目、插链接、一键抓成结构化笔记。
+sources: MC百科, Modrinth, CurseForge
+tags: minecraft, mcmod, modrinth
+features: 生成条目笔记：标题 / 分类 / 版本 / 封面 / 正文一次抓齐 | 原地刷新：只更新 frontmatter 和表格，正文不动
+install: BRAT → Add Beta plugin → wujie272/obsidian-mcmod-wiki
+```
+````
+
 ##### HTML 内容预览
 
 ````
@@ -147,6 +168,41 @@ https://github.com/user-attachments/assets/b0057692-e6a8-45b2-b3e4-3d030ce709dd
 - `album`: 专辑
 - `duration`: 时长（秒，显示为分:秒格式）
 - `url`: 播放链接
+
+### 项目卡片（`card-project`）
+
+用于展示开源项目 / 自己写的插件的卡片，代码块用 ```card-project。
+
+- `repo`: GitHub 仓库 `owner/name`；用于拼主链接和 Releases 链接，点卡片默认跳 GitHub
+- `version` / `license` / `author` / `updated`: 副标题与右上角徽章、底部更新时间
+- `icon`: emoji，或图片路径（按本地图片规则解析，加载失败回退标题首字）
+- `overview`: 一句话简介
+- `sources`: 数据源 / 亮点，逗号或 `|` 分隔，显示为高亮胶囊
+- `tags`: 普通标签，逗号或 `|` 分隔
+- `features`: 功能列表，`|` 分隔；`标题：说明` 的冒号前部分会加粗
+- `platform` / `minAppVersion`: 平台与最低 Obsidian 版本，显示为胶囊
+- `install`: 安装说明，一行等宽文本（长按可全选复制）
+
+````
+```card-project
+title: MC百科助手
+icon: 🧱
+repo: wujie272/obsidian-mcmod-wiki
+version: 1.6.4
+author: Jay
+license: MIT
+platform: 桌面 + 移动
+minAppVersion: 1.4.0
+updated: 2026-12
+overview: 把 MC百科 / Modrinth / CurseForge 塞进 Obsidian：搜条目、插链接、一键抓成结构化笔记。
+sources: MC百科, Modrinth, CurseForge
+tags: minecraft, mcmod, modrinth
+features: 生成条目笔记：标题 / 分类 / 版本 / 封面 / 正文一次抓齐 | 原地刷新：只更新 frontmatter 和表格，正文不动
+install: BRAT → Add Beta plugin → wujie272/obsidian-mcmod-wiki
+```
+````
+
+字段显示可在设置里逐项开关（见上方「字段显示设置」）。
 
 ### HTML 内容说明
 
