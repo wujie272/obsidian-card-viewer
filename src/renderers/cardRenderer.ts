@@ -800,33 +800,47 @@ export class CardRendererImpl implements CardRenderer {
     fillStr("actor", text(fm.actor));
     fillStr("publisher", text(fm.publisher));
     fillStr("isbn", text(fm.isbn));
-    fillStr("author", text(fm.author));
+    fillStr("author", text(fm.author) || text(fm.authors));
     fillStr("album", text(fm.album));
     fillNum("rating", num(fm.score) ?? num(fm.rating));
     fillNum("runtime", num(fm.time));
     fillNum("pages", num(fm.pages));
 
-    // mcmod-wiki 笔记字段
-    fillStr("platform", text(fm["平台"]));
-    fillStr("loader", text(fm["运作方式"]));
-    fillStr("status", text(fm["状态"]));
-    fillStr("categories", text(fm["类型"]));
-    fillStr("tags", text(fm["标签"]));
+    // mcmod-wiki 笔记字段（中文键优先，其他模板/旧笔记用英文键兜底）
+    fillStr("platform", text(fm["平台"]) || text(fm.platform));
+    fillStr("loader", text(fm["运作方式"]) || text(fm["加载器"]) || text(fm.loader));
+    fillStr("status", text(fm["状态"]) || text(fm.status));
+    fillStr(
+      "categories",
+      text(fm.categories) || text(fm["类型"]) || text(fm.type)
+    );
+    fillStr("tags", text(fm["标签"]) || text(fm.tags));
+
+    // 开源情况：不同模板写成 open_source / openSource / 开源情况
+    const openSource =
+      text(fm.open_source) || text(fm.openSource) || text(fm["开源情况"]);
+    if (openSource) {
+      fillStr("openSource", openSource);
+      (filled as unknown as Record<string, unknown>).open_source = openSource;
+    }
 
     fillStr(
       "external_url",
       text(fm.url) ||
         text(fm.douban_url) ||
         text(fm.mcmod) ||
-        text(fm.modrinth)
+        text(fm.modrinth) ||
+        // 有些模板把整条链接写在 source 里
+        (text(fm.source)?.startsWith("http") ? text(fm.source) : undefined)
     );
 
     if (!filled.source) {
-      const label = (text(fm["来源"]) || "").toLowerCase();
+      const label = (text(fm["来源"]) || text(fm["站点"]) || "").toLowerCase();
       if (label.includes("modrinth")) filled.source = "modrinth";
       else if (label.includes("curse")) filled.source = "curseforge";
-      else if (fm.mcmod || label.includes("百科")) filled.source = "mcmod";
-      else if (fm.modrinth) filled.source = "modrinth";
+      else if (fm.mcmod || label.includes("百科") || label.includes("mcmod")) {
+        filled.source = "mcmod";
+      } else if (fm.modrinth) filled.source = "modrinth";
     }
 
     if (!filled.id) {
@@ -880,6 +894,23 @@ export class CardRendererImpl implements CardRenderer {
         }
       } catch (error) {
         console.warn(`CardViewer: 读取笔记正文失败: ${card.note}`, error);
+      }
+    }
+
+    // versions 兜底：有些笔记直接写 frontmatter
+    //   versions: "Forge：1.20.1 / 1.19.2；Fabric：1.21"
+    if (!filled.versions) {
+      const rawVersions = text(fm.versions);
+      if (rawVersions) {
+        const picked: string[] = [];
+        rawVersions.split(/[；;]/).forEach((segment) => {
+          const tail = segment.split(/[：:]/).pop() || "";
+          tail.split("/").forEach((item) => {
+            const value = item.trim();
+            if (value && !picked.includes(value)) picked.push(value);
+          });
+        });
+        if (picked.length) filled.versions = picked.join(", ");
       }
     }
 
