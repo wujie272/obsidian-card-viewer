@@ -556,7 +556,8 @@ export default class CardViewerPlugin extends Plugin {
   }
 
   /**
-   * 保存用户设置
+   * 保存用户设置，并把已经打开的笔记重新渲染一遍
+   * （字段开关 / 显示名 / 自定义字段改了之后不用重启插件）
    */
   async saveSettings(): Promise<void> {
     try {
@@ -564,6 +565,23 @@ export default class CardViewerPlugin extends Plugin {
     } catch (error) {
       console.error("CardViewer: Failed to save settings:", error);
       throw error;
+    }
+    this.refreshCards();
+  }
+
+  /** 让所有已打开的 Markdown 视图重新渲染卡片 */
+  refreshCards(): void {
+    try {
+      // @ts-ignore - iterateAllLeaves / previewMode 不在类型里
+      this.app.workspace.iterateAllLeaves((leaf) => {
+        const view = leaf?.view as any;
+        const previewMode = view?.previewMode;
+        if (previewMode && typeof previewMode.rerender === "function") {
+          previewMode.rerender(true);
+        }
+      });
+    } catch (error) {
+      console.warn("CardViewer: 刷新卡片失败", error);
     }
   }
 }

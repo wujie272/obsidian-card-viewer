@@ -161,6 +161,15 @@ https://github.com/user-attachments/assets/b0057692-e6a8-45b2-b3e4-3d030ce709dd
 
 
 
+
+#### Working with the settings panel
+
+- **Type tabs**: six pill buttons at the top; only the selected card type is rendered. The `-N` badge is how many fields are hidden for that type.
+- **Search**: type 作者 / 下载量 etc. to filter fields across all six types.
+- **✎ rename**: the pencil on the right of a field row reveals the label input (collapsed by default to save space).
+- **Collapsible blocks**: 自定义字段 / 批量操作 are `<details>` elements; their open state is remembered.
+- Toggles, renames and custom fields **re-render the open notes immediately** — no plugin restart needed — and the scroll position is kept.
+
 #### Rename fields / add custom fields
 
 Every built-in field row has a text box on the right; whatever you type becomes its label (leave it empty to fall back to the default, e.g. 主演 → 演员表).
