@@ -167,10 +167,8 @@ test("renders a mod card from explicit fields", async () => {
   const keys = el.queryAll("cv-mod-k").map((k) => k.text);
   assert.deepEqual(keys, ["分类", "作者", "开源", "下载量", "许可", "标签", "更新"]);
 
-  // 链接由 source + id 拼出
-  const btn = el.queryAll("cv-mod-btn")[0];
-  assert.equal(btn.text, "MC百科 ↗");
-  assert.equal(btn.attrs.href, "https://www.mcmod.cn/class/2021.html");
+  // 底部不再有来源按钮（点卡片本身跳转），只留 ID
+  assert.equal(el.queryAll("cv-mod-btn").length, 0);
   assert.equal(el.queryAll("cv-mod-id")[0].text, "ID 2021");
 });
 
@@ -228,10 +226,7 @@ test("fills missing fields from the mcmod-wiki note frontmatter", async () => {
   assert.match(text, /Fabric/);             // 运作方式 → 加载器胶囊
   assert.match(text, /优化, 渲染/);          // 标签数组合并
   assert.match(text, /3000万/);              // 代码块里显式写的优先
-  assert.equal(
-    el.queryAll("cv-mod-btn")[0].attrs.href,
-    "https://www.mcmod.cn/class/1407.html"
-  );
+  assert.equal(el.queryAll("cv-mod-btn").length, 0);
   assert.equal(el.queryAll("cv-mod-id")[0].text, "ID 1407");
 });
 

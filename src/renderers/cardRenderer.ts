@@ -927,17 +927,10 @@ export class CardRendererImpl implements CardRenderer {
       root.createEl("p", { cls: "cv-mod-desc", text: card.overview });
     }
 
-    // 底部：来源跳转
-    if (url) {
+    // 底部不再放来源按钮（整张卡片本身就是链接，点击即跳转），只留 ID
+    if (card.id) {
       const foot = root.createEl("div", { cls: "cv-mod-foot" });
-      foot.createEl("a", {
-        cls: "cv-mod-btn",
-        text: `${sourceLabel || "打开"} ↗`,
-        attr: { href: url, target: "_blank", rel: "noopener noreferrer" },
-      });
-      if (card.id) {
-        foot.createEl("span", { cls: "cv-mod-id", text: `ID ${card.id}` });
-      }
+      foot.createEl("span", { cls: "cv-mod-id", text: `ID ${card.id}` });
     }
   }
 

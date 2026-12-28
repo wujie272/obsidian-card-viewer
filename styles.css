@@ -1050,16 +1050,6 @@
   border-top: 1px dashed var(--background-modifier-border);
 }
 
-.cv-mod-btn {
-  padding: 5px 12px;
-  border-radius: 8px;
-  background: var(--cv-mod-accent);
-  color: var(--text-on-accent);
-  font-size: 0.82em;
-  font-weight: 600;
-  text-decoration: none;
-}
-
 .cv-mod-id {
   margin-left: auto;
   color: var(--text-faint);
