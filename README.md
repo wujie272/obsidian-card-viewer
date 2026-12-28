@@ -162,6 +162,14 @@ https://github.com/user-attachments/assets/b0057692-e6a8-45b2-b3e4-3d030ce709dd
 
 
 
+
+#### Card interactions
+
+- **Clamped overview**: the overview shows 3 lines; the 「展开全文 / 收起」button only appears when it actually overflows. The text always stays selectable.
+- **Selecting text cancels navigation**: clicking the card while text is selected does nothing — clear the selection first.
+- **Click the cover for a lightbox**: clicking a poster or a mod cover opens a large image overlay (click outside or press Esc to close) instead of following the link; other areas of the card still navigate.
+- External links are always opened with `window.open(url, "_blank", "noopener")`.
+
 #### Working with the settings panel
 
 - **Type tabs**: six pill buttons at the top; only the selected card type is rendered. The `-N` badge is how many fields are hidden for that type.

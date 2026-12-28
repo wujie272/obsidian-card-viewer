@@ -109,6 +109,13 @@ class FakeEl {
   addClass(cls) {
     this.classes.push(cls);
   }
+  removeClass(cls) {
+    this.classes = this.classes.filter((c) => c !== cls);
+  }
+  setText(value) {
+    this.text = String(value);
+    return this;
+  }
   focus() {}
   textContent() {
     return [this.text, ...this.children.map((c) => c.textContent())]

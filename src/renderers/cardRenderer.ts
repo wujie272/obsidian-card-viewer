@@ -17,6 +17,7 @@ import {
   createImagePathProcessor,
   ImagePathProcessor,
 } from "../utils/imagePathProcessor";
+import { openImageLightbox } from "../ui/imageLightbox";
 
 /** 链接是不是图片（按扩展名判断） */
 function isImageLink(link: string): boolean {
@@ -143,13 +144,15 @@ export class CardRendererImpl implements CardRenderer {
     if (card.id || (card.type === "music" && card.url) || card.external_url) {
       cardEl.addClass("card-viewer-clickable");
       cardEl.addEventListener("click", (e) => {
+        // 用户正在划词选中时，点击不应该跳转
+        if (this.hasTextSelection()) return;
         e.preventDefault();
 
         // 优先使用 external_url
         if (card.external_url) {
           // 检查是否包含明确的协议头（如 http://, https://, obsidian://, file:// 等）
           if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(card.external_url)) {
-            window.open(card.external_url, "_blank");
+            window.open(card.external_url, "_blank", "noopener");
           } else {
             // 如果是内部链接（如相对路径或 wiki 链接），使用 Obsidian 的打开方式
             // 根据是否按下了 Ctrl/Cmd 等修饰键，决定是在当前页签打开还是新页签打开
@@ -160,10 +163,10 @@ export class CardRendererImpl implements CardRenderer {
         }
 
         if (card.type === "music" && card.url) {
-          window.open(card.url, "_blank");
+          window.open(card.url, "_blank", "noopener");
         } else if (card.id) {
           const baseUrl = this.getBaseUrl(card);
-          window.open(`${baseUrl}${card.id}`, "_blank");
+          window.open(`${baseUrl}${card.id}`, "_blank", "noopener");
         }
       });
     }
@@ -442,6 +445,15 @@ export class CardRendererImpl implements CardRenderer {
       posterEl.onload = () => {
         posterEl.addClass("loaded");
       };
+
+      // 点海报是"看大图"，不跳转（外层卡片点击由 stopPropagation 拦掉）
+      posterEl.addClass("card-viewer-poster-zoomable");
+      posterEl.onclick = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const current = (posterEl as HTMLImageElement).src || imageSrc;
+        openImageLightbox(current, card.title);
+      };
     } else {
       // 没有图片时显示占位符
       const placeholderEl = posterSection.createEl("div", {
@@ -471,14 +483,61 @@ export class CardRendererImpl implements CardRenderer {
 
     // 简介（不显示标题）
     if (card.overview && this.isFieldVisible(card, "overview")) {
-      const overviewEl = detailsEl.createEl("div", {
-        cls: "card-viewer-overview",
-      });
-      const overviewText = overviewEl.createEl("div", {
-        text: card.overview,
-        cls: "card-viewer-overview-text",
-      });
+      this.renderOverview(detailsEl, card);
     }
+  }
+
+  /** 简介默认截 3 行；真的溢出了才给「展开全文 / 收起」，文字始终可划选 */
+  private renderOverview(detailsEl: HTMLElement, card: CardData): void {
+    const overviewEl = detailsEl.createEl("div", { cls: "card-viewer-overview" });
+    const overviewText = overviewEl.createEl("div", {
+      cls: "card-viewer-overview-text",
+      text: card.overview,
+    });
+
+    const toggle = overviewEl.createEl("button", {
+      cls: "card-viewer-overview-toggle is-hidden",
+      text: "展开全文",
+    });
+
+    let expanded = false;
+    const isOverflowing = () => {
+      const scrollHeight = (overviewText as HTMLElement).scrollHeight;
+      const clientHeight = (overviewText as HTMLElement).clientHeight;
+      if (typeof scrollHeight !== "number" || typeof clientHeight !== "number") {
+        return false;
+      }
+      return scrollHeight - clientHeight > 4;
+    };
+
+    const refresh = () => {
+      if (expanded) {
+        overviewText.addClass("is-expanded");
+        toggle.removeClass("is-hidden");
+        toggle.setText("收起");
+        return;
+      }
+      overviewText.removeClass("is-expanded");
+      if (isOverflowing()) {
+        toggle.removeClass("is-hidden");
+        toggle.setText("展开全文");
+      } else {
+        toggle.addClass("is-hidden");
+      }
+    };
+
+    toggle.onclick = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      expanded = !expanded;
+      refresh();
+    };
+
+    refresh();
+    // 字体/宽度可能稍后才定下来，下一帧再量一次
+    const raf = (globalThis as { requestAnimationFrame?: (cb: () => void) => void })
+      .requestAnimationFrame;
+    if (typeof raf === "function") raf(() => refresh());
   }
 
   /* ---------------------------- project 卡片 ---------------------------- */
@@ -490,11 +549,13 @@ export class CardRendererImpl implements CardRenderer {
     if (url) {
       root.addClass("card-viewer-clickable");
       root.addEventListener("click", (e) => {
+        // 划词时不跳转
+        if (this.hasTextSelection()) return;
         const target = e.target as HTMLElement | null;
         // 按钮/链接自己的点击不拦，否则会一次开两个页签
         if (target && typeof target.closest === "function" && target.closest("a")) return;
         e.preventDefault();
-        window.open(url, "_blank");
+        window.open(url, "_blank", "noopener");
       });
     }
 
@@ -846,10 +907,11 @@ export class CardRendererImpl implements CardRenderer {
     if (url) {
       root.addClass("card-viewer-clickable");
       root.addEventListener("click", (e) => {
+        if (this.hasTextSelection()) return;
         const target = e.target as HTMLElement | null;
         if (target && typeof target.closest === "function" && target.closest("a")) return;
         e.preventDefault();
-        window.open(url, "_blank");
+        window.open(url, "_blank", "noopener");
       });
     }
 
@@ -948,6 +1010,14 @@ export class CardRendererImpl implements CardRenderer {
         cls: "cv-mod-cover-img",
         attr: { src, alt: card.title || "" },
       });
+      img.addClass("cv-mod-cover-zoomable");
+      img.onclick = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const current = (img as HTMLImageElement).src || src;
+        openImageLightbox(current, card.title);
+      };
+
       let retriedOriginal = false;
       img.onerror = () => {
         if (external && img.getAttribute("src") !== external && !retriedOriginal) {
@@ -979,6 +1049,19 @@ export class CardRendererImpl implements CardRenderer {
    * 判断字段在当前卡片类型下是否允许显示。
    * 未配置（旧版 data.json / 新字段）一律视为显示，保证向后兼容。
    */
+  /** 用户当前是否选中了文字（划词复制时点击卡片不应该跳转） */
+  private hasTextSelection(): boolean {
+    try {
+      if (typeof window === "undefined" || typeof window.getSelection !== "function") {
+        return false;
+      }
+      const selection = window.getSelection();
+      return !!selection && selection.toString().trim().length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   /** 内置字段的显示名，可在设置里改名 */
   private fieldLabel(card: CardData, field: CardFieldKey, fallback: string): string {
     const custom = this.getSettings().fieldLabels?.[card.type as CardType]?.[field];

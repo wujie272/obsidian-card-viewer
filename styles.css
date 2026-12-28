@@ -1256,3 +1256,84 @@
   color: var(--text-normal);
   margin-bottom: 4px;
 }
+
+/* ---------- 简介展开 / 海报放大 / 划词 ---------- */
+.card-viewer-overview-text {
+  cursor: text;
+  user-select: text;
+}
+
+.card-viewer-value,
+.card-viewer-label,
+.card-viewer-title,
+.card-viewer-title-en {
+  user-select: text;
+}
+
+.card-viewer-overview-text.is-expanded {
+  display: block;
+  max-height: none;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+.card-viewer-overview-toggle {
+  margin-top: 6px;
+  padding: 0 8px;
+  height: auto;
+  font-size: 0.78em;
+  line-height: 1.6;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-accent);
+  cursor: pointer;
+}
+
+.card-viewer-overview-toggle:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+
+.card-viewer-overview-toggle.is-hidden {
+  display: none;
+}
+
+.card-viewer-poster-zoomable,
+.cv-mod-cover-zoomable {
+  cursor: zoom-in;
+}
+
+/* 图片放大层 */
+.card-viewer-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.82);
+  cursor: zoom-out;
+  backdrop-filter: blur(2px);
+}
+
+.card-viewer-lightbox-image {
+  max-width: 100%;
+  max-height: 86vh;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  cursor: default;
+}
+
+.card-viewer-lightbox-caption {
+  color: #fff;
+  font-size: 0.9em;
+  opacity: 0.85;
+  text-align: center;
+  max-width: 90vw;
+  overflow-wrap: anywhere;
+}

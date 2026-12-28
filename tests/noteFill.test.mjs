@@ -51,6 +51,7 @@ class FakeEl {
     this.classes = [];
     this.text = "";
     this.attrs = {};
+    this.style = {};
   }
   createEl(tagName, opts = {}) {
     const el = new FakeEl(tagName);
@@ -65,6 +66,13 @@ class FakeEl {
   }
   addClass(cls) {
     this.classes.push(cls);
+  }
+  removeClass(cls) {
+    this.classes = this.classes.filter((c) => c !== cls);
+  }
+  setText(value) {
+    this.text = String(value);
+    return this;
   }
   addEventListener() {}
   querySelector(selector) {
