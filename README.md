@@ -86,6 +86,63 @@ url: https://163cn.tv/Ial8GCT
 
 > **Note**: The `duration` field for music is in seconds and will be automatically converted to "minutes:seconds" format when displayed (e.g., 4:30).
 
+##### Project Card
+
+````
+```card-project
+title: MC Mod Wiki Helper
+icon: 🧱
+repo: wujie272/obsidian-mcmod-wiki
+version: 1.6.4
+author: Jay
+license: MIT
+platform: Desktop + Mobile
+minAppVersion: 1.4.0
+updated: 2026-12
+overview: Search MC百科 / Modrinth / CurseForge and turn an entry into a structured note.
+sources: MC百科, Modrinth, CurseForge
+tags: minecraft, mcmod, modrinth
+features: Generate note: title / category / versions / cover / body | Refresh in place: keep your own content untouched
+install: BRAT → Add Beta plugin → wujie272/obsidian-mcmod-wiki
+```
+````
+
+##### Mod Card
+
+Meant to be used together with the [mcmod-wiki](https://github.com/wujie272/obsidian-mcmod-wiki) plugin. The short way is to point at a generated note and let it fill the fields from the note frontmatter:
+
+````
+```card-mod
+note: Minecraft/mods/create.md
+downloads: 120M
+versions: 1.20.1, 1.19.2
+```
+````
+
+Or write everything by hand:
+
+````
+```card-mod
+title: Create
+title_en: Create
+source: mcmod
+id: 2021
+platform: Client / Server
+loader: Forge / Fabric
+env: Client, Server
+status: Active
+open_source: Open source
+categories: Tech, Logistics
+versions: 1.20.1, 1.19.2
+author: simibubi
+downloads: 120M
+license: MIT
+tags: automation, gears
+updated: 2026-12
+overview: A mechanical automation mod built around gears and stress.
+```
+````
+
 ##### HTML Content Preview
 
 ````
@@ -102,6 +159,33 @@ url: https://163cn.tv/Ial8GCT
 
 https://github.com/user-attachments/assets/b0057692-e6a8-45b2-b3e4-3d030ce709dd
 
+
+
+
+
+#### Card interactions
+
+- **Clamped overview**: the overview shows 3 lines; the 「展开全文 / 收起」button only appears when it actually overflows. The text always stays selectable.
+- **Selecting text cancels navigation**: clicking the card while text is selected does nothing — clear the selection first.
+- **Click the cover for a lightbox**: clicking a poster or a mod cover opens a large image overlay (click outside or press Esc to close) instead of following the link; other areas of the card still navigate.
+- External links are always opened with `window.open(url, "_blank", "noopener")`.
+
+#### Working with the settings panel
+
+- **Type tabs**: six pill buttons at the top; only the selected card type is rendered. The `-N` badge is how many fields are hidden for that type.
+- **Search**: type 作者 / 下载量 etc. to filter fields across all six types.
+- **✎ rename**: the pencil on the right of a field row reveals the label input (collapsed by default to save space).
+- **Collapsible blocks**: 自定义字段 / 批量操作 are `<details>` elements; their open state is remembered.
+- Toggles, renames and custom fields **re-render the open notes immediately** — no plugin restart needed — and the scroll position is kept.
+
+#### Rename fields / add custom fields
+
+Every built-in field row has a text box on the right; whatever you type becomes its label (leave it empty to fall back to the default, e.g. 主演 → 演员表).
+
+Each card type also has a **自定义字段 / Custom fields** list: hit **添加自定义字段**, put the field name on the left and its label on the right.
+- The field name can be written in the code block (`观影渠道: IMAX`); keys the card does not know are kept verbatim.
+- With `note:` you can skip the code block and let it read the same key from the note frontmatter (`binding: 平装` → 装帧).
+- Fields you never register in the settings are not rendered, so spare keys in a code block are harmless.
 
 ## Field Descriptions
 
@@ -122,9 +206,22 @@ If card data uses paths relative to an exported content root, configure **Local 
 
 The prefix is only used as a final fallback, and the setting is empty by default, so existing vaults keep their current behavior.
 
+### Field visibility settings
+
+In the plugin settings, the **Card field visibility** section lets you pick which fields are shown for each card type (movie / TV / book / music). Unchecked fields are not rendered at all (no empty row, no leftover gap). Click the **Restart plugin** button at the bottom of the settings tab (or reopen the note) to apply the change. When the setting is missing from an older `data.json`, every field stays visible.
+
+> **`note:` also reads the note body**: mcmod-wiki writes the cover as `![cover](...)` in the body and keeps 作者 / 分类 / 运行环境 in the 「基本信息」 table plus versions in the 「支持版本」 table — all of those are read too (frontmatter wins; the table's 分类 overrides the less specific 类型).
+
+> **`note:` works for every card type**: write `note: some-note.md` and the card fills missing fields from that note's frontmatter (douban plugin's `doubanId` / `score` / `cover` / `genre` / `datePublished` / `country` / `director` / `actor` / `time` / `desc` / `url`, and mcmod-wiki's `来源` / `mcmod` / `modrinth` / `平台` / `运作方式` / `状态` / `标签`). Fields written in the code block take precedence.
+
+> **External covers**: when `poster` / `cover` is an `https://…` URL, the plugin downloads it with `requestUrl` first (douban's `doubanio.com` gets a `Referer: https://book.douban.com/` header, otherwise it answers 418), inlines it as a data URL and only then sets `<img src>`. If the download fails the original URL is kept and the failure placeholder offers an "打开原图" link. Each URL is fetched once per session (in-memory cache).
+
 ### Movie-Specific Fields
 
 - `runtime`: Duration (in minutes, can include unit like "122 minutes")
+- `director`: Director(s), comma separated
+- `actor`: Cast, first 6 are shown, the rest collapse into "等 N 人"
+- `title_en`: Original / English title, shown under the title (`originalTitle` in douban notes)
 
 ### TV Show-Specific Fields
 
@@ -151,6 +248,23 @@ The prefix is only used as a final fallback, and the setting is empty by default
 - Automatically renders as interactive HTML content in reading mode
 - Shows source code in edit mode
 - Supports full HTML syntax and CSS styles
+
+## Commands
+
+Two entries are added to the command palette (`Ctrl/Cmd + P`), meant to be used with notes generated by mcmod-wiki:
+
+| Command | What it does |
+| --- | --- |
+| `从当前笔记生成卡片` (Insert card from current note) | Detects the card type from the note frontmatter (`type: movie / teleplay / book / music`, or a mod note carrying `mcmod` / `modrinth`) and inserts the matching `card-xxx` block with a single `note: <this note's path>` line; the rest comes from the frontmatter |
+| `从剪贴板链接生成卡片` (Insert card from clipboard link) | Parses an MC百科 / Modrinth / CurseForge entry link from the clipboard into `source` + `id` + url and inserts the card block. If the clipboard is unreadable or holds no recognizable link, a prompt appears to paste it manually |
+
+Recognized links:
+
+- `mcmod.cn/class/2021.html`, `/item/12345.html`, `/modpack/66.html` → `source: mcmod`
+- `modrinth.com/mod/sodium-extra` (also `modpack` / `plugin` / `resourcepack` / `shader` / `datapack`) → `source: modrinth`
+- `curseforge.com/minecraft/mc-mods/jei` (also `modpacks` / `texture-packs` / `worlds` / `bukkit-plugins`) → `source: curseforge`
+
+`?query` / `#hash` tails are ignored. Modrinth and CurseForge links get a guessed title from the slug (`sodium-extra` → `Sodium Extra`); mcmod links get no `title` line.
 
 ## Card Layout Description
 

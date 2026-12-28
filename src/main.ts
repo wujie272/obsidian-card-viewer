@@ -1,11 +1,13 @@
 import {
   Plugin,
   App,
+  Notice,
   PluginManifest,
   MarkdownPostProcessorContext,
 } from "obsidian";
 import {
   CardType,
+  CARD_TYPE_ORDER,
   ErrorHandler,
   CardViewerSettings,
   DEFAULT_SETTINGS,
@@ -17,6 +19,13 @@ import { createCardRenderer } from "./renderers/cardRenderer";
 import { createImgsRenderer } from "./renderers/imgsRenderer";
 import { createHtmlRenderer, HtmlRenderer } from "./renderers/htmlRenderer";
 import { CardViewerSettingTab } from "./settings";
+import { LinkInputModal } from "./modals/LinkInputModal";
+import {
+  buildModCardBlock,
+  buildNoteCardBlock,
+  detectCardType,
+  parseCardLink,
+} from "./utils/cardLink";
 
 /**
  * Obsidian Card Viewer Plugin
@@ -53,7 +62,10 @@ export default class CardViewerPlugin extends Plugin {
       // 3. 设置用户界面
       this.setupUserInterface();
 
-      // 4. 注册所有处理器
+      // 4. 注册命令面板命令
+      this.registerCommands();
+
+      // 5. 注册所有处理器
       await this.registerAllProcessors();
     } catch (error) {
       this.errorHandler(error as Error, "onload");
@@ -75,6 +87,71 @@ export default class CardViewerPlugin extends Plugin {
     this.cardRenderer = createCardRenderer(this.app, () => this.settings);
     this.imgsRenderer = createImgsRenderer(this.app, () => this.settings);
     this.htmlRenderer = createHtmlRenderer(this.app, () => this.settings);
+  }
+
+  /**
+   * 注册命令面板命令
+   */
+  private registerCommands(): void {
+    // 1) 从当前笔记生成卡片（自动识别该用哪种卡片，只写 note: 一行）
+    this.addCommand({
+      id: "insert-mod-card-from-note",
+      name: "从当前笔记生成卡片",
+      editorCallback: (editor, ctx) => {
+        const file = ctx.file;
+        if (!file) {
+          new Notice("Card Viewer：请在打开的笔记里使用这个命令");
+          return;
+        }
+
+        const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+        const cardType = detectCardType(frontmatter);
+        editor.replaceSelection(`${buildNoteCardBlock(file.path, cardType)}\n`);
+
+        if (cardType === "mod" && !(frontmatter && (frontmatter.mcmod || frontmatter.modrinth))) {
+          new Notice(
+            "Card Viewer：已插入 card-mod 卡片（笔记里没有 mcmod / modrinth 字段，信息可能不全）"
+          );
+          return;
+        }
+        new Notice(`Card Viewer：已插入 card-${cardType} 卡片`);
+      },
+    });
+
+    // 2) 从剪贴板链接生成 mod 卡片
+    this.addCommand({
+      id: "insert-mod-card-from-clipboard",
+      name: "从剪贴板链接生成卡片",
+      editorCallback: async (editor) => {
+        let text = "";
+        try {
+          text = await navigator.clipboard.readText();
+        } catch (error) {
+          // 剪贴板读不到（权限 / 不支持）→ 走弹窗
+          text = "";
+        }
+
+        const info = parseCardLink(text);
+        if (info) {
+          editor.replaceSelection(`${buildModCardBlock(info)}\n`);
+          new Notice(`Card Viewer：已插入 ${info.source} 卡片（${info.id}）`);
+          return;
+        }
+
+        // 剪贴板里不是可识别的链接，或者根本读不到
+        new LinkInputModal(this.app, (value) => {
+          const manual = parseCardLink(value);
+          if (!manual) {
+            new Notice(
+              "Card Viewer：没认出这个链接，支持 MC百科 / Modrinth / CurseForge 的条目链接"
+            );
+            return;
+          }
+          editor.replaceSelection(`${buildModCardBlock(manual)}\n`);
+          new Notice(`Card Viewer：已插入 ${manual.source} 卡片（${manual.id}）`);
+        }).open();
+      },
+    });
   }
 
   /**
@@ -103,7 +180,7 @@ export default class CardViewerPlugin extends Plugin {
    * 注册卡片类型处理器
    */
   private registerCardProcessors(): void {
-    const cardTypes: CardType[] = ["movie", "tv", "book", "music"];
+    const cardTypes: CardType[] = ["movie", "tv", "book", "music", "project", "mod"];
 
     cardTypes.forEach((type) => {
       this.registerMarkdownCodeBlockProcessor(
@@ -432,12 +509,46 @@ export default class CardViewerPlugin extends Plugin {
   }
 
   /**
+   * 合并已保存设置与默认值。
+   * cardFields 是嵌套结构，浅合并会丢失新增的卡片类型，所以逐层补齐。
+   */
+  private mergeSettings(loadedData: unknown): CardViewerSettings {
+    const data = (loadedData ?? {}) as Partial<CardViewerSettings>;
+    const savedFields = data.cardFields;
+    const savedExtra = data.extraFields;
+    const savedLabels = data.fieldLabels;
+
+    const cardFields = {} as CardViewerSettings["cardFields"];
+    const extraFields = {} as CardViewerSettings["extraFields"];
+    const fieldLabels = {} as CardViewerSettings["fieldLabels"];
+
+    // 逐类型补齐：新增的卡片类型自动拿到默认值，旧 data.json 不会被覆盖掉
+    CARD_TYPE_ORDER.forEach((type) => {
+      const saved = savedFields && typeof savedFields === "object" ? savedFields[type] : undefined;
+      cardFields[type] = {
+        ...DEFAULT_SETTINGS.cardFields[type],
+        ...(saved && typeof saved === "object" ? saved : {}),
+      };
+
+      const extra = savedExtra && typeof savedExtra === "object" ? savedExtra[type] : undefined;
+      extraFields[type] = Array.isArray(extra)
+        ? extra.filter((item): item is { key: string; label: string } => !!item && typeof item === "object")
+        : [];
+
+      const labels = savedLabels && typeof savedLabels === "object" ? savedLabels[type] : undefined;
+      fieldLabels[type] = labels && typeof labels === "object" ? { ...labels } : {};
+    });
+
+    return { ...DEFAULT_SETTINGS, ...data, cardFields, extraFields, fieldLabels };
+  }
+
+  /**
    * 加载用户设置
    */
   async loadSettings(): Promise<void> {
     try {
       const loadedData = await this.loadData();
-      this.settings = Object.assign({}, DEFAULT_SETTINGS, loadedData);
+      this.settings = this.mergeSettings(loadedData);
     } catch (error) {
       console.warn("CardViewer: Failed to load settings:", error);
       this.settings = { ...DEFAULT_SETTINGS };
@@ -445,7 +556,8 @@ export default class CardViewerPlugin extends Plugin {
   }
 
   /**
-   * 保存用户设置
+   * 保存用户设置，并把已经打开的笔记重新渲染一遍
+   * （字段开关 / 显示名 / 自定义字段改了之后不用重启插件）
    */
   async saveSettings(): Promise<void> {
     try {
@@ -453,6 +565,23 @@ export default class CardViewerPlugin extends Plugin {
     } catch (error) {
       console.error("CardViewer: Failed to save settings:", error);
       throw error;
+    }
+    this.refreshCards();
+  }
+
+  /** 让所有已打开的 Markdown 视图重新渲染卡片 */
+  refreshCards(): void {
+    try {
+      // @ts-ignore - iterateAllLeaves / previewMode 不在类型里
+      this.app.workspace.iterateAllLeaves((leaf) => {
+        const view = leaf?.view as any;
+        const previewMode = view?.previewMode;
+        if (previewMode && typeof previewMode.rerender === "function") {
+          previewMode.rerender(true);
+        }
+      });
+    } catch (error) {
+      console.warn("CardViewer: 刷新卡片失败", error);
     }
   }
 }
