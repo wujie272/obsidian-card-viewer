@@ -136,15 +136,26 @@ test("renders a mod card from explicit fields", async () => {
   assert.match(text, /自动化, 齿轮/);
   assert.match(text, /以齿轮与应力为核心的机械自动化模组/);
 
-  // 来源走「高亮胶囊」，平台 / 加载器 / 环境 / 状态走普通胶囊
+  // 来源走「高亮胶囊」，平台 / 环境 / 状态走普通胶囊
   assert.deepEqual(
     el.queryAll("is-key").map((c) => c.text),
     ["MC百科"]
   );
   const chips = el.queryAll("cv-mod-chip").map((c) => c.text);
-  ["客户端 / 服务端", "Forge", "Fabric", "客户端", "服务端", "活跃"].forEach((c) => {
+  ["客户端 / 服务端", "客户端", "服务端", "活跃"].forEach((c) => {
     assert.ok(chips.includes(c), `缺少胶囊: ${c}`);
   });
+
+  // 加载器单独一行，排在 MC 版本上面
+  assert.deepEqual(
+    el.queryAll("cv-mod-loader").map((c) => c.text),
+    ["Forge", "Fabric"]
+  );
+  const rows = el.queryAll("cv-mod")[0].children.map((c) => c.classes.join(" "));
+  const loaderRow = rows.findIndex((c) => c.includes("cv-mod-loaders"));
+  const versionRow = rows.findIndex((c) => c.includes("cv-mod-versions"));
+  assert.ok(loaderRow >= 0 && versionRow >= 0, "加载器行 / 版本行都应存在");
+  assert.ok(loaderRow < versionRow, "加载器行要在 MC 版本上面");
 
   // MC 版本拆成三颗
   assert.deepEqual(

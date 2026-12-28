@@ -874,14 +874,24 @@ export class CardRendererImpl implements CardRenderer {
     };
     if (sourceLabel) addChip(sourceLabel, true);
     if (card.platform && this.isFieldVisible(card, "platform")) addChip(card.platform);
-    if (card.loader && this.isFieldVisible(card, "loader")) {
-      this.splitTokens(card.loader).forEach((item) => addChip(item));
-    }
     if (card.env && this.isFieldVisible(card, "env")) {
       this.splitTokens(card.env).forEach((item) => addChip(item));
     }
     if (card.status && this.isFieldVisible(card, "status")) addChip(card.status);
     if (!chipCount) chips.addClass("is-empty");
+
+    // 加载器（放在 MC 版本上面）
+    if (card.loader && this.isFieldVisible(card, "loader")) {
+      const loaderRow = root.createEl("div", { cls: "cv-mod-loaders" });
+      loaderRow.createEl("span", {
+        cls: "cv-mod-loaders-label",
+        text: this.fieldLabel(card, "loader", "加载器"),
+      });
+      const box = loaderRow.createEl("div", { cls: "cv-mod-loaders-list" });
+      this.splitTokens(card.loader).forEach((item) => {
+        box.createEl("span", { cls: "cv-mod-loader", text: item });
+      });
+    }
 
     // 支持的 MC 版本
     if (card.versions && this.isFieldVisible(card, "versions")) {

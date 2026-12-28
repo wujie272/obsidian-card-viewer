@@ -1147,3 +1147,38 @@
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
+
+/* 加载器行：版式与 MC 版本行一致，放在它上面 */
+.cv-mod-loaders {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-top: 12px;
+}
+
+.cv-mod-loaders + .cv-mod-versions {
+  margin-top: 6px;
+}
+
+.cv-mod-loaders-label {
+  flex: 0 0 auto;
+  font-size: 0.78em;
+  color: var(--text-faint);
+}
+
+.cv-mod-loaders-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cv-mod-loader {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--background-primary);
+  border: 1px solid var(--cv-mod-accent);
+  color: var(--cv-mod-accent);
+  font-size: 0.75em;
+  white-space: nowrap;
+}
